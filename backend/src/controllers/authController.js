@@ -27,10 +27,10 @@ async function registro(req, res) {
         return res.status(400).json({ ok: false, mensaje: 'El correo no es válido' });
          } 
           if (password.length < 8) {   
-             return res.status(400).json({      
+     return res.status(400).json({      
                 ok: false,      
                 mensaje: 'La contraseña debe tener mínimo 8 caracteres',   
-             });  
+       });  
             }
              const existe = await Usuario.findOne({ correo });  
              if (existe) {    
@@ -105,4 +105,35 @@ async function registro(req, res) {
                                             } 
                                             return res.json({ ok: true, usuario: usuario.datosPublicos() }); 
                                         }
-                                         module.exports = { registro, login, perfil };
+
+
+ // HU03 - Ver y editar perfil
+// PUT /api/perfil
+// body: { nombre, barrio, telefono, foto }
+
+async function actualizarPerfil(req, res) {
+
+    const usuario = await Usuario.findById(req.usuarioId);
+
+    if (!usuario) {
+        return res.status(404).json({
+            ok: false,
+            mensaje: 'Usuario no encontrado',
+        });
+    }
+
+    usuario.nombre = req.body.nombre || usuario.nombre;
+    usuario.barrio = req.body.barrio || usuario.barrio;
+    usuario.telefono = req.body.telefono || usuario.telefono;
+    usuario.foto = req.body.foto || usuario.foto;
+
+    await usuario.save();
+
+    return res.json({
+        ok: true,
+        mensaje: 'Perfil actualizado correctamente',
+        usuario: usuario.datosPublicos(),
+    });
+}
+
+module.exports = { registro,login,perfil,actualizarPerfil,};
