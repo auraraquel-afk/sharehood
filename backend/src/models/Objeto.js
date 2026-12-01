@@ -1,0 +1,52 @@
+const mongoose = require('mongoose');
+
+// HU04 - Publicar un objeto
+
+const objetoSchema = new mongoose.Schema(
+{
+    nombre: {
+        type: String,
+        required: true,
+        trim: true,
+    },
+
+    descripcion: {
+        type: String,
+        default: '',
+        trim: true,
+    },
+
+    categoria: {
+        type: String,
+        required: true,
+        trim: true,
+    },
+
+    tipo: {
+        type: String,
+        required: true,
+        enum: ['prestamo', 'trueque'],
+    },
+
+    fotos: {
+        type: [String],
+        default: [],
+    },
+
+    disponible: {
+        type: Boolean,
+        default: true,
+    },
+
+    propietario: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'Usuario',
+        required: true,
+    },
+},
+{
+    timestamps: true,
+}
+);
+
+module.exports = mongoose.model('Objeto', objetoSchema);

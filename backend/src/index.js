@@ -4,6 +4,7 @@ const express = require('express');
 const cors = require('cors'); 
 const conectarDB = require('./config/db'); 
 const authRoutes = require('./routes/authRoutes'); 
+const objetoRoutes = require('./routes/objetoRoutes');
 
 const app = express();
 
@@ -18,6 +19,7 @@ app.get('/api/health', (req, res) => {
   }); 
 });
 app.use('/api', authRoutes); 
+app.use('/api/objetos', objetoRoutes);
 // Ruta que no existe: responde en JSON (no en HTML) para que la app lo entienda 
 app.use((req, res) => { 
   res.status(404).json({ ok: false, mensaje: 'Ruta no encontrada' }); 
