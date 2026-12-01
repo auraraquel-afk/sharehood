@@ -37,6 +37,7 @@ async function publicarObjeto(req, res) {
         tipo,
         fotos: fotos || [],
         disponible: true,
+        prestado: false,
         propietario: req.usuarioId,
     });
 
@@ -47,6 +48,76 @@ async function publicarObjeto(req, res) {
     });
 }
 
-module.exports = {
-    publicarObjeto,
-};
+// HU05 - Editar objeto
+// PUT /api/objetos/:id
+
+async function editarObjeto(req, res) {
+
+    const objeto = await Objeto.findById(req.params.id);
+
+    if (!objeto) {
+        return res.status(404).json({
+            ok: false,
+            mensaje: 'Objeto no encontrado',
+        });
+    }
+
+    if (objeto.propietario.toString() !== req.usuarioId) {
+        return res.status(403).json({
+            ok: false,
+            mensaje: 'Solo el propietario puede editar este objeto',
+        });
+    }
+
+    objeto.nombre = req.body.nombre || objeto.nombre;
+    objeto.descripcion = req.body.descripcion || objeto.descripcion;
+    objeto.categoria = req.body.categoria || objeto.categoria;
+    objeto.tipo = req.body.tipo || objeto.tipo;
+    objeto.fotos = req.body.fotos || objeto.fotos;
+
+    await objeto.save();
+
+    return res.json({
+        ok: true,
+        mensaje: 'Objeto actualizado correctamente',
+        objeto,
+    });
+}
+
+// HU05 - Eliminar objeto
+// DELETE /api/objetos/:id
+
+async function eliminarObjeto(req, res) {
+
+    const objeto = await Objeto.findById(req.params.id);
+
+    if (!objeto) {
+        return res.status(404).json({
+            ok: false,
+            mensaje: 'Objeto no encontrado',
+        });
+    }
+
+    if (objeto.propietario.toString() !== req.usuarioId) {
+        return res.status(403).json({
+            ok: false,
+            mensaje: 'Solo el propietario puede eliminar este objeto',
+        });
+    }
+
+    if (objeto.prestado) {
+        return res.status(400).json({
+            ok: false,
+            mensaje: 'No se puede eliminar un objeto prestado',
+        });
+    }
+
+    await objeto.deleteOne();
+
+    return res.json({
+        ok: true,
+        mensaje: 'Objeto eliminado correctamente',
+    });
+}
+
+module.exports = {  publicarObjeto, editarObjeto, eliminarObjeto,};

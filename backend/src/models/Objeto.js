@@ -38,6 +38,12 @@ const objetoSchema = new mongoose.Schema(
         default: true,
     },
 
+     // HU05 - Permite saber si el objeto está prestado
+    prestado: {
+        type: Boolean,
+        default: false,
+    },
+
     propietario: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Usuario',
