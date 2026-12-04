@@ -5,6 +5,7 @@ const {
     editarObjeto,
     eliminarObjeto,
     misPublicaciones,
+    catalogoObjetos,
 } = require('../controllers/objetoController');
 
 const verificarToken =
@@ -38,6 +39,13 @@ router.get(
     '/mis-publicaciones',
     verificarToken,
     misPublicaciones
+);
+
+// HU07 - Explorar catálogo
+router.get(
+    '/catalogo',
+    verificarToken,
+    catalogoObjetos
 );
 
 module.exports = router;

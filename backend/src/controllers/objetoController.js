@@ -137,6 +137,28 @@ async function misPublicaciones(req, res) {
     });
 }
 
-module.exports = { publicarObjeto, editarObjeto, eliminarObjeto,  misPublicaciones,};
 
+// HU07 - Explorar catálogo
+// GET /api/objetos/catalogo
+
+async function catalogoObjetos(req, res) {
+
+    const objetos = await Objeto.find({
+        disponible: true,
+        propietario: {
+            $ne: req.usuarioId,
+        },
+    }).populate(
+        'propietario',
+        'barrio nombre'
+    );
+
+    return res.json({
+        ok: true,
+        total: objetos.length,
+        objetos,
+    });
+}
+
+module.exports = {publicarObjeto, editarObjeto,eliminarObjeto, misPublicaciones, catalogoObjetos,};
 
