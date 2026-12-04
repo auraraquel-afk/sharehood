@@ -160,5 +160,59 @@ async function catalogoObjetos(req, res) {
     });
 }
 
-module.exports = {publicarObjeto, editarObjeto,eliminarObjeto, misPublicaciones, catalogoObjetos,};
+// HU08 - Buscar y filtrar objetos
+// GET /api/objetos/busqueda
+
+async function buscarObjetos(req, res) {
+
+    const {
+        nombre,
+        categoria,
+        tipo,
+        barrio,
+    } = req.query;
+
+    const filtro = {
+        disponible: true,
+    };
+
+    if (categoria) {
+        filtro.categoria = categoria;
+    }
+
+    if (tipo) {
+        filtro.tipo = tipo;
+    }
+
+    const objetos = await Objeto.find(filtro)
+        .populate(
+            'propietario',
+            'nombre barrio'
+        );
+
+    const resultados = objetos.filter((objeto) => {
+
+        const coincideNombre =
+            !nombre ||
+            objeto.nombre
+                .toLowerCase()
+                .includes(nombre.toLowerCase());
+
+        const coincideBarrio =
+            !barrio ||
+            objeto.propietario?.barrio
+                ?.toLowerCase()
+                .includes(barrio.toLowerCase());
+
+        return coincideNombre && coincideBarrio;
+    });
+
+    return res.json({
+        ok: true,
+        total: resultados.length,
+        objetos: resultados,
+    });
+}
+
+module.exports = { publicarObjeto, editarObjeto, eliminarObjeto, misPublicaciones, catalogoObjetos, buscarObjetos,};
 

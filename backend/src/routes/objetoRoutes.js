@@ -6,6 +6,7 @@ const {
     eliminarObjeto,
     misPublicaciones,
     catalogoObjetos,
+    buscarObjetos,
 } = require('../controllers/objetoController');
 
 const verificarToken =
@@ -46,6 +47,13 @@ router.get(
     '/catalogo',
     verificarToken,
     catalogoObjetos
+);
+
+// HU08 - Buscar y filtrar objetos
+router.get(
+    '/busqueda',
+    verificarToken,
+    buscarObjetos
 );
 
 module.exports = router;
