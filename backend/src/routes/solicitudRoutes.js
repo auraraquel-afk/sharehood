@@ -2,6 +2,9 @@ const express = require('express');
 
 const {
     crearSolicitud,
+    solicitudesRecibidas,
+    aceptarSolicitud,
+    rechazarSolicitud,
 } = require('../controllers/solicitudController');
 
 const verificarToken =
@@ -14,6 +17,27 @@ router.post(
     '/',
     verificarToken,
     crearSolicitud
+);
+
+// HU11 - Ver solicitudes recibidas
+router.get(
+    '/',
+    verificarToken,
+    solicitudesRecibidas
+);
+
+// HU11 - Aceptar solicitud
+router.put(
+    '/:id/aceptar',
+    verificarToken,
+    aceptarSolicitud
+);
+
+// HU11 - Rechazar solicitud
+router.put(
+    '/:id/rechazar',
+    verificarToken,
+    rechazarSolicitud
 );
 
 module.exports = router;

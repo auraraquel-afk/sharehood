@@ -1,4 +1,5 @@
 const Solicitud = require('../models/Solicitud');
+const Objeto = require('../models/Objeto');
 
 // HU10 - Enviar solicitud
 // POST /api/solicitudes
@@ -21,23 +22,6 @@ async function crearSolicitud(req, res) {
         });
     }
 
-    if (
-        tipo === 'prestamo' &&
-        fechaEntrega &&
-        fechaDevolucion
-    ) {
-        if (
-            new Date(fechaDevolucion) <
-            new Date(fechaEntrega)
-        ) {
-            return res.status(400).json({
-                ok: false,
-                mensaje:
-                    'La fecha de devolución no puede ser anterior a la entrega',
-            });
-        }
-    }
-
     const solicitud = await Solicitud.create({
         solicitante: req.usuarioId,
         objeto,
@@ -56,6 +40,86 @@ async function crearSolicitud(req, res) {
     });
 }
 
-module.exports = {
-    crearSolicitud,
-};
+// HU11 - Ver solicitudes recibidas
+// GET /api/solicitudes
+
+async function solicitudesRecibidas(req, res) {
+
+    const solicitudes = await Solicitud.find()
+        .populate('solicitante')
+        .populate('objeto');
+
+    return res.json({
+        ok: true,
+        total: solicitudes.length,
+        solicitudes,
+    });
+}
+
+// HU11 - Aceptar solicitud
+// PUT /api/solicitudes/:id/aceptar
+
+async function aceptarSolicitud(req, res) {
+
+    const solicitud = await Solicitud.findById(req.params.id);
+
+    if (!solicitud) {
+        return res.status(404).json({
+            ok: false,
+            mensaje: 'Solicitud no encontrada',
+        });
+    }
+
+    solicitud.estado = 'aceptada';
+
+    await solicitud.save();
+
+    await Objeto.findByIdAndUpdate(
+        solicitud.objeto,
+        {
+            disponible: false,
+        }
+    );
+
+    await Solicitud.updateMany(
+        {
+            objeto: solicitud.objeto,
+            estado: 'pendiente',
+            _id: { $ne: solicitud._id },
+        },
+        {
+            estado: 'rechazada',
+        }
+    );
+
+    return res.json({
+        ok: true,
+        mensaje: 'Solicitud aceptada',
+    });
+}
+
+// HU11 - Rechazar solicitud
+// PUT /api/solicitudes/:id/rechazar
+
+async function rechazarSolicitud(req, res) {
+
+    const solicitud = await Solicitud.findById(req.params.id);
+
+    if (!solicitud) {
+        return res.status(404).json({
+            ok: false,
+            mensaje: 'Solicitud no encontrada',
+        });
+    }
+
+    solicitud.estado = 'rechazada';
+
+    await solicitud.save();
+
+    return res.json({
+        ok: true,
+        mensaje: 'Solicitud rechazada',
+    });
+}
+
+module.exports = { crearSolicitud, solicitudesRecibidas, aceptarSolicitud, rechazarSolicitud,};
