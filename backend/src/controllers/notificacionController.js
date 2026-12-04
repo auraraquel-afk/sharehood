@@ -1,6 +1,9 @@
 const Notificacion =
 require('../models/Notificacion');
 
+const Solicitud =
+require('../models/Solicitud');
+
 // HU14 - Consultar notificaciones
 // GET /api/notificaciones
 
@@ -57,7 +60,41 @@ async function marcarLeida(
     });
 }
 
+// HU15 - Recordatorios de devolución
+// GET /api/notificaciones/recordatorios
+
+async function obtenerRecordatorios(
+    req,
+    res
+) {
+
+    const hoy = new Date();
+
+    const manana = new Date();
+
+    manana.setDate(
+        manana.getDate() + 1
+    );
+
+    const solicitudes =
+        await Solicitud.find({
+            estado: 'aceptada',
+            fechaDevolucion: {
+                $lte: manana,
+            },
+        })
+        .populate('objeto')
+        .populate('solicitante');
+
+    return res.json({
+        ok: true,
+        total: solicitudes.length,
+        solicitudes,
+    });
+}
+
 module.exports = {
     obtenerNotificaciones,
     marcarLeida,
+    obtenerRecordatorios,
 };
