@@ -214,5 +214,30 @@ async function buscarObjetos(req, res) {
     });
 }
 
-module.exports = { publicarObjeto, editarObjeto, eliminarObjeto, misPublicaciones, catalogoObjetos, buscarObjetos,};
+// HU09 - Ver detalle de un objeto
+// GET /api/objetos/:id
+
+async function detalleObjeto(req, res) {
+
+    const objeto = await Objeto.findById(
+        req.params.id
+    ).populate(
+        'propietario',
+        'nombre foto promedioCalificacion barrio'
+    );
+
+    if (!objeto) {
+        return res.status(404).json({
+            ok: false,
+            mensaje: 'Objeto no encontrado',
+        });
+    }
+
+    return res.json({
+        ok: true,
+        objeto,
+    });
+}
+
+module.exports = { publicarObjeto, editarObjeto, eliminarObjeto, misPublicaciones,catalogoObjetos, buscarObjetos, detalleObjeto,};
 

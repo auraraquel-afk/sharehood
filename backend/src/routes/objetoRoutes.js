@@ -7,6 +7,7 @@ const {
     misPublicaciones,
     catalogoObjetos,
     buscarObjetos,
+    detalleObjeto,
 } = require('../controllers/objetoController');
 
 const verificarToken =
@@ -54,6 +55,13 @@ router.get(
     '/busqueda',
     verificarToken,
     buscarObjetos
+);
+
+// HU09 - Ver detalle de un objeto
+router.get(
+    '/:id',
+    verificarToken,
+    detalleObjeto
 );
 
 module.exports = router;
