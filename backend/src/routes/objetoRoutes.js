@@ -4,6 +4,7 @@ const {
     publicarObjeto,
     editarObjeto,
     eliminarObjeto,
+    misPublicaciones,
 } = require('../controllers/objetoController');
 
 const verificarToken =
@@ -30,6 +31,13 @@ router.delete(
     '/:id',
     verificarToken,
     eliminarObjeto
+);
+
+// HU06 - Ver mis publicaciones
+router.get(
+    '/mis-publicaciones',
+    verificarToken,
+    misPublicaciones
 );
 
 module.exports = router;

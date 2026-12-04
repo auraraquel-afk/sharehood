@@ -120,4 +120,23 @@ async function eliminarObjeto(req, res) {
     });
 }
 
-module.exports = {  publicarObjeto, editarObjeto, eliminarObjeto,};
+
+// HU06 - Ver mis publicaciones
+// GET /api/objetos/mis-publicaciones
+
+async function misPublicaciones(req, res) {
+
+    const objetos = await Objeto.find({
+        propietario: req.usuarioId,
+    });
+
+    return res.json({
+        ok: true,
+        total: objetos.length,
+        objetos,
+    });
+}
+
+module.exports = { publicarObjeto, editarObjeto, eliminarObjeto,  misPublicaciones,};
+
+
