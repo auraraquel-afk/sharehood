@@ -6,7 +6,8 @@ const conectarDB = require('./config/db');
 const authRoutes = require('./routes/authRoutes'); 
 const objetoRoutes = require('./routes/objetoRoutes');
 const solicitudRoutes = require('./routes/solicitudRoutes');
-const calificacionRoutes =require('./routes/calificacionRoutes');
+const calificacionRoutes = require('./routes/calificacionRoutes');
+const notificacionRoutes = require('./routes/notificacionRoutes');
 
 const app = express();
 
@@ -24,6 +25,7 @@ app.use('/api', authRoutes);
 app.use('/api/objetos', objetoRoutes);
 app.use('/api/solicitudes', solicitudRoutes);
 app.use( '/api/calificaciones',  calificacionRoutes);
+app.use( '/api/notificaciones',  notificacionRoutes);
 // Ruta que no existe: responde en JSON (no en HTML) para que la app lo entienda 
 app.use((req, res) => { 
   res.status(404).json({ ok: false, mensaje: 'Ruta no encontrada' }); 
