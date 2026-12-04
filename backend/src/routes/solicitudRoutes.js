@@ -5,6 +5,8 @@ const {
     solicitudesRecibidas,
     aceptarSolicitud,
     rechazarSolicitud,
+    historialSolicitudes,
+    marcarDevuelto,
 } = require('../controllers/solicitudController');
 
 const verificarToken =
@@ -38,6 +40,20 @@ router.put(
     '/:id/rechazar',
     verificarToken,
     rechazarSolicitud
+);
+
+// HU12 - Historial
+router.get(
+    '/historial',
+    verificarToken,
+    historialSolicitudes
+);
+
+// HU12 - Marcar devolución
+router.put(
+    '/:id/devolver',
+    verificarToken,
+    marcarDevuelto
 );
 
 module.exports = router;

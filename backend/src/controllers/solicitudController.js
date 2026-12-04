@@ -122,4 +122,56 @@ async function rechazarSolicitud(req, res) {
     });
 }
 
-module.exports = { crearSolicitud, solicitudesRecibidas, aceptarSolicitud, rechazarSolicitud,};
+// HU12 - Historial de solicitudes
+// GET /api/solicitudes/historial
+
+async function historialSolicitudes(req, res) {
+
+    const enviadas = await Solicitud.find({
+        solicitante: req.usuarioId,
+    })
+        .populate('objeto');
+
+    const recibidas = await Solicitud.find()
+        .populate('solicitante')
+        .populate('objeto');
+
+    return res.json({
+        ok: true,
+        enviadas,
+        recibidas,
+    });
+}
+
+// HU12 - Marcar devolución
+// PUT /api/solicitudes/:id/devolver
+
+async function marcarDevuelto(req, res) {
+
+    const solicitud = await Solicitud.findById(req.params.id);
+
+    if (!solicitud) {
+        return res.status(404).json({
+            ok: false,
+            mensaje: 'Solicitud no encontrada',
+        });
+    }
+
+    solicitud.estado = 'devuelto';
+
+    await solicitud.save();
+
+    await Objeto.findByIdAndUpdate(
+        solicitud.objeto,
+        {
+            disponible: true,
+            prestado: false,
+        }
+    );
+
+    return res.json({
+        ok: true,
+        mensaje: 'Objeto marcado como devuelto',
+    });
+}
+module.exports = { crearSolicitud, solicitudesRecibidas, aceptarSolicitud, rechazarSolicitud,  historialSolicitudes, marcarDevuelto,};
