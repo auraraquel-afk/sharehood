@@ -1,5 +1,6 @@
 import {API_BASE_URL} from '../config.ts';
 import type {DatosRegistro} from '../screens/RegistroScreen';
+import {pedir} from './api.ts';
 
 export type Usuario = {
   id: string;
@@ -15,35 +16,6 @@ type RespuestaLogin = {
   token: string;
   usuario: Usuario;
 };
-
-// Hace la petición y convierte cualquier falla en un mensaje claro
-async function pedir<T>(ruta: string, opciones: RequestInit): Promise<T> {
-  let respuesta: Response;
-
-  try {
-    respuesta = await fetch(`${API_BASE_URL}${ruta}`, {
-      ...opciones,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(opciones.headers || {}),
-      },
-    });
-  } catch {
-    // fetch solo falla así cuando no hay red o el servidor está apagado (RNF10)
-    throw new Error(
-      'No hay conexión con el servidor. Revisa tu internet e inténtalo de nuevo.',
-    );
-  }
-
-  // Si el servidor no responde JSON, evitamos que la app se rompa
-  const resultado = await respuesta.json().catch(() => ({}));
-
-  if (!respuesta.ok) {
-    throw new Error(resultado.mensaje || 'Ocurrió un error, inténtalo de nuevo.');
-  }
-
-  return resultado as T;
-}
 
 // HU01 - Registro.
 // La pantalla usa "nombreCompleto" y "contrasena"; la API espera "nombre" y "password".
@@ -66,3 +38,9 @@ export function iniciarSesion(correo: string, password: string) {
     body: JSON.stringify({correo, password}),
   });
 }
+
+export {API_BASE_URL};
+
+
+
+
