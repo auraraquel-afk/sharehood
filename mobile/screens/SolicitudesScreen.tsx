@@ -1,4 +1,4 @@
-import {Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View,} from 'react-native';
 
 import type {Aviso} from '../services/notificaciones';
 import type {EstadoSolicitud, Solicitud} from '../services/solicitudes';
@@ -73,13 +73,28 @@ function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProp
           {solicitud.estado}
         </Text>
       </View>
+{solicitud.estado === 'Aceptada' &&
+ solicitud.telefono ? (
+  <Text style={styles.telefono}>
+    📞 Contacto: {solicitud.telefono}
+  </Text>
+) : null}
 
       {recibida && solicitud.estado === 'Pendiente' ? (
         <View style={styles.acciones}>
           <Pressable
-            onPress={() => onAceptar(solicitud)}
-            accessibilityRole="button"
-            style={styles.accion}>
+  onPress={() => {
+    onAceptar(solicitud);
+
+    if (solicitud.telefono) {
+      Alert.alert(
+        'Contacto del solicitante',
+        solicitud.telefono,
+      );
+    }
+  }}
+  accessibilityRole="button"
+  style={styles.accion}>
             <Text style={styles.accionTexto}>Aceptar</Text>
           </Pressable>
           <Pressable
@@ -333,6 +348,14 @@ const styles = StyleSheet.create({
     borderColor: '#CCE7E3',
     marginBottom: 6,
   },
+telefono: {
+  marginTop: 4,
+  fontSize: 12,
+  fontWeight: '700',
+  color: '#0F776F',
+},
+
+
   accionTexto: {
     fontSize: 11.5,
     fontWeight: '700',
