@@ -17,9 +17,16 @@ import {
 
 import EditarObjetoModal from './screens/EditarObjetoModal';
 import LoginScreen from './screens/LoginScreen';
+import NotificacionesModal from './screens/NotificacionesModal';
 import RegistroScreen, {DatosRegistro} from './screens/RegistroScreen';
+import SolicitarObjetoModal from './screens/SolicitudObjetoModal.tsx';
 import {registrarUsuario} from './services/authService.ts';
 import {obtenerCatalogoDisponible} from './services/catalogoService';
+import {
+  NotificacionItem,
+  marcarNotificacionLeida,
+  obtenerNotificaciones,
+} from './services/notificacionesService.ts';
 import {
   DatosEditarObjeto,
   Objeto,
@@ -32,6 +39,7 @@ import {
   guardarSesion,
   obtenerSesion,
 } from './services/sesion.ts';
+import {DatosSolicitud, enviarSolicitud} from './services/solicitudService';
 
 const OBJETOS_INICIALES: Objeto[] = [
   {
@@ -111,6 +119,22 @@ function App(): React.JSX.Element {
   const [registrando, setRegistrando] = useState(false);
   const [refrescando, setRefrescando] = useState(false);
 
+  // HU10: Estados de solicitud de préstamo o trueque
+  const [objetoSolicitando, setObjetoSolicitando] = useState<Objeto | null>(
+    null,
+  );
+  const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
+
+  // HU14: Estados de notificaciones y solicitud abierta al tocar una notificación
+  const [notificaciones, setNotificaciones] = useState<NotificacionItem[]>([]);
+  const [modalNotificacionesVisible, setModalNotificacionesVisible] =
+    useState(false);
+  const [refrescandoNotificaciones, setRefrescandoNotificaciones] =
+    useState(false);
+  const [solicitudAbiertaId, setSolicitudAbiertaId] = useState<string | null>(
+    null,
+  );
+
   // HU07: Consulta el catálogo disponible desde el backend (con fallback a lista local)
   const cargarCatalogoHU07 = useCallback(
     async (sesionActual: Sesion | null, esPullToRefresh = false) => {
@@ -155,6 +179,29 @@ function App(): React.JSX.Element {
     [],
   );
 
+  // HU14: Cargar notificaciones del usuario
+  const cargarNotificacionesHU14 = useCallback(
+    async (sesionActual: Sesion | null, esRefresh = false) => {
+      if (esRefresh) {
+        setRefrescandoNotificaciones(true);
+      }
+      try {
+        const lista = await obtenerNotificaciones(
+          sesionActual?.usuario.id,
+          sesionActual?.token,
+        );
+        setNotificaciones(lista);
+      } catch {
+        // Si aún no hay endpoint activo, conserva las actuales
+      } finally {
+        if (esRefresh) {
+          setRefrescandoNotificaciones(false);
+        }
+      }
+    },
+    [],
+  );
+
   // Al abrir la app: si ya hay una sesión guardada, entra directo al catálogo (RNF08)
   useEffect(() => {
     obtenerSesion().then(guardada => {
@@ -162,11 +209,12 @@ function App(): React.JSX.Element {
         setSesion(guardada);
         setPantalla('catalogo');
         cargarCatalogoHU07(guardada, false);
+        cargarNotificacionesHU14(guardada, false);
       } else {
         setPantalla('login');
       }
     });
-  }, [cargarCatalogoHU07]);
+  }, [cargarCatalogoHU07, cargarNotificacionesHU14]);
 
   // HU02: el login fue correcto -> guardar sesión e ir al catálogo
   const manejarLoginExitoso = async (nuevaSesion: Sesion) => {
@@ -174,13 +222,50 @@ function App(): React.JSX.Element {
     setSesion(nuevaSesion);
     setPantalla('catalogo');
     cargarCatalogoHU07(nuevaSesion, false);
+    cargarNotificacionesHU14(nuevaSesion, false);
   };
 
   const manejarCerrarSesion = async () => {
     await cerrarSesion();
     setSesion(null);
     setObjetos(OBJETOS_INICIALES);
+    setObjetoSolicitando(null);
+    setNotificaciones([]);
+    setSolicitudAbiertaId(null);
     setPantalla('login');
+  };
+
+  // HU10: Enviar solicitud de préstamo o trueque en estado pendiente
+  const manejarEnviarSolicitud = async (datos: DatosSolicitud) => {
+    if (enviandoSolicitud) {
+      return;
+    }
+
+    setEnviandoSolicitud(true);
+    try {
+      const res = await enviarSolicitud(datos, sesion?.token);
+      setObjetoSolicitando(null);
+      Alert.alert('Solicitud enviada', res.mensaje);
+    } catch (error) {
+      Alert.alert(
+        'No se pudo enviar',
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un error al enviar la solicitud.',
+      );
+    } finally {
+      setEnviandoSolicitud(false);
+    }
+  };
+
+  // HU14: Al tocar una notificación -> marca como leída y abre la solicitud correspondiente
+  const manejarSeleccionarNotificacion = async (item: NotificacionItem) => {
+    await marcarNotificacionLeida(item.id, sesion?.token);
+    setNotificaciones(prev =>
+      prev.map(n => (n.id === item.id ? {...n, leida: true} : n)),
+    );
+    setModalNotificacionesVisible(false);
+    setSolicitudAbiertaId(item.solicitudId ?? item.id);
   };
 
   // HU01: RegistroScreen ya validó los datos -> enviarlos a la API
@@ -330,9 +415,21 @@ function App(): React.JSX.Element {
           <Text style={styles.saludo}>
             Hola, {sesion?.usuario.nombre.split(' ')[0] || 'vecino'}
           </Text>
-          <Pressable onPress={manejarCerrarSesion} hitSlop={10}>
-            <Text style={styles.salir}>Cerrar sesión</Text>
-          </Pressable>
+          <View style={styles.filaDerechaHeader}>
+            <Pressable
+              onPress={() => {
+                setModalNotificacionesVisible(true);
+                cargarNotificacionesHU14(sesion, false);
+              }}
+              hitSlop={10}>
+              <Text style={styles.salir}>
+                Notificaciones ({notificaciones.filter(n => !n.leida).length})
+              </Text>
+            </Pressable>
+            <Pressable onPress={manejarCerrarSesion} hitSlop={10}>
+              <Text style={styles.salir}>Cerrar sesión</Text>
+            </Pressable>
+          </View>
         </View>
 
         <Text style={styles.titulo}>¿Qué necesitas hoy?</Text>
@@ -438,6 +535,18 @@ function App(): React.JSX.Element {
                     </TouchableOpacity>
                   </View>
                 )}
+
+                {!esDueno && (
+                  <TouchableOpacity
+                    style={styles.botonSolicitar}
+                    onPress={() => setObjetoSolicitando(item)}>
+                    <Text style={styles.textoSolicitar}>
+                      {item.tipo === 'Préstamo'
+                        ? 'Solicitar préstamo'
+                        : 'Proponer trueque'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           );
@@ -450,6 +559,39 @@ function App(): React.JSX.Element {
         onCerrar={() => setObjetoEditando(null)}
         onGuardar={manejarGuardarEdicion}
       />
+
+      <SolicitarObjetoModal
+        visible={objetoSolicitando !== null}
+        objeto={objetoSolicitando}
+        misObjetosDisponibles={objetos.filter(
+          o =>
+            o.duenoId === sesion?.usuario.id &&
+            (o.estado || 'disponible').toLowerCase() === 'disponible',
+        )}
+        enviando={enviandoSolicitud}
+        onCerrar={() => setObjetoSolicitando(null)}
+        onEnviar={manejarEnviarSolicitud}
+      />
+
+      <NotificacionesModal
+        visible={modalNotificacionesVisible}
+        notificaciones={notificaciones}
+        refrescando={refrescandoNotificaciones}
+        onRefrescar={() => cargarNotificacionesHU14(sesion, true)}
+        onCerrar={() => setModalNotificacionesVisible(false)}
+        onSeleccionarNotificacion={manejarSeleccionarNotificacion}
+      />
+
+      {solicitudAbiertaId && (
+        <View style={styles.bannerSolicitud}>
+          <Text style={styles.textoBannerSolicitud}>
+            Solicitud abierta: #{solicitudAbiertaId}
+          </Text>
+          <Pressable onPress={() => setSolicitudAbiertaId(null)}>
+            <Text style={styles.cerrarBanner}>Cerrar</Text>
+          </Pressable>
+        </View>
+      )}
 
       <View style={styles.barraTabs}>
         {TABS.map((t, i) => (
@@ -480,11 +622,57 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 
+  filaDerechaHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+
   salir: {
     fontSize: 13,
     fontWeight: '700',
     color: '#0F766E',
     marginTop: 12,
+  },
+
+  botonSolicitar: {
+    marginTop: 10,
+    backgroundColor: '#0F766E',
+    paddingVertical: 7,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+
+  textoSolicitar: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+
+  bannerSolicitud: {
+    position: 'absolute',
+    bottom: 64,
+    left: 18,
+    right: 18,
+    backgroundColor: '#134E4A',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+
+  textoBannerSolicitud: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+
+  cerrarBanner: {
+    color: '#5EEAD4',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 
   // ESTILOS ORIGINALES DEL CATÁLOGO
