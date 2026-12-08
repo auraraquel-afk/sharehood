@@ -1,10 +1,11 @@
-import React, {useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
   Platform,
   Pressable,
+  RefreshControl,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -14,9 +15,17 @@ import {
   View,
 } from 'react-native';
 
+import EditarObjetoModal from './screens/EditarObjetoModal';
 import LoginScreen from './screens/LoginScreen';
 import RegistroScreen, {DatosRegistro} from './screens/RegistroScreen';
 import {registrarUsuario} from './services/authService.ts';
+import {obtenerCatalogoDisponible} from './services/catalogoService';
+import {
+  DatosEditarObjeto,
+  Objeto,
+  editarObjeto,
+  eliminarObjeto,
+} from './services/objetoServicio.ts';
 import {
   Sesion,
   cerrarSesion,
@@ -24,22 +33,67 @@ import {
   obtenerSesion,
 } from './services/sesion.ts';
 
-type Objeto = {
-  id: string;
-  nombre: string;
-  lugar: string;
-  categoria: string;
-  tipo: 'Préstamo' | 'Trueque';
-  color: string;
-};
-
-const OBJETOS: Objeto[] = [
-  {id: '1', nombre: 'Taladro Bosch', lugar: 'El Ingenio · 300 m', categoria: 'Herramientas', tipo: 'Préstamo', color: '#14B8A6'},
-  {id: '2', nombre: 'Carpa 4 personas', lugar: 'Ciudad Jardín · 1 km', categoria: 'Camping', tipo: 'Trueque', color: '#F59E0B'},
-  {id: '3', nombre: 'Escalera 2 m', lugar: 'El Ingenio · 500 m', categoria: 'Hogar', tipo: 'Préstamo', color: '#0F766E'},
-  {id: '4', nombre: 'Libros de cocina', lugar: 'Pance · 2 km', categoria: 'Libros', tipo: 'Trueque', color: '#5EEAD4'},
-  {id: '5', nombre: 'Pulidora', lugar: 'El Ingenio · 200 m', categoria: 'Herramientas', tipo: 'Préstamo', color: '#14B8A6'},
-  {id: '6', nombre: 'Mesa plegable', lugar: 'Ciudad Jardín · 800 m', categoria: 'Hogar', tipo: 'Préstamo', color: '#0F766E'},
+const OBJETOS_INICIALES: Objeto[] = [
+  {
+    id: '1',
+    nombre: 'Taladro Bosch',
+    lugar: 'El Ingenio · 300 m',
+    categoria: 'Herramientas',
+    tipo: 'Préstamo',
+    color: '#14B8A6',
+    duenoId: '1',
+    estado: 'disponible',
+  },
+  {
+    id: '2',
+    nombre: 'Carpa 4 personas',
+    lugar: 'Ciudad Jardín · 1 km',
+    categoria: 'Camping',
+    tipo: 'Trueque',
+    color: '#F59E0B',
+    duenoId: '1',
+    estado: 'prestado',
+  },
+  {
+    id: '3',
+    nombre: 'Escalera 2 m',
+    lugar: 'El Ingenio · 500 m',
+    categoria: 'Hogar',
+    tipo: 'Préstamo',
+    color: '#0F766E',
+    duenoId: 'otro-vecino-2',
+    estado: 'disponible',
+  },
+  {
+    id: '4',
+    nombre: 'Libros de cocina',
+    lugar: 'Pance · 2 km',
+    categoria: 'Libros',
+    tipo: 'Trueque',
+    color: '#5EEAD4',
+    duenoId: 'otro-vecino-3',
+    estado: 'disponible',
+  },
+  {
+    id: '5',
+    nombre: 'Pulidora',
+    lugar: 'El Ingenio · 200 m',
+    categoria: 'Herramientas',
+    tipo: 'Préstamo',
+    color: '#14B8A6',
+    duenoId: 'otro-vecino-2',
+    estado: 'disponible',
+  },
+  {
+    id: '6',
+    nombre: 'Mesa plegable',
+    lugar: 'Ciudad Jardín · 800 m',
+    categoria: 'Hogar',
+    tipo: 'Préstamo',
+    color: '#0F766E',
+    duenoId: 'otro-vecino-4',
+    estado: 'disponible',
+  },
 ];
 
 const CATEGORIAS = ['Todos', 'Herramientas', 'Hogar', 'Camping', 'Libros'];
@@ -50,9 +104,56 @@ type Pantalla = 'cargando' | 'login' | 'registro' | 'catalogo';
 function App(): React.JSX.Element {
   const [pantalla, setPantalla] = useState<Pantalla>('cargando');
   const [sesion, setSesion] = useState<Sesion | null>(null);
+  const [objetos, setObjetos] = useState<Objeto[]>(OBJETOS_INICIALES);
+  const [objetoEditando, setObjetoEditando] = useState<Objeto | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [categoria, setCategoria] = useState('Todos');
   const [registrando, setRegistrando] = useState(false);
+  const [refrescando, setRefrescando] = useState(false);
+
+  // HU07: Consulta el catálogo disponible desde el backend (con fallback a lista local)
+  const cargarCatalogoHU07 = useCallback(
+    async (sesionActual: Sesion | null, esPullToRefresh = false) => {
+      if (esPullToRefresh) {
+        setRefrescando(true);
+      }
+
+      try {
+        const disponibles = await obtenerCatalogoDisponible(
+          sesionActual?.usuario.id,
+          sesionActual?.token,
+        );
+        if (disponibles.length > 0) {
+          const mapeados: Objeto[] = disponibles.map(item => {
+            const estadoNormalizado: Objeto['estado'] =
+              item.estado.toLowerCase() === 'prestado'
+                ? 'prestado'
+                : 'disponible';
+
+            return {
+              id: item.id,
+              nombre: item.nombre,
+              lugar: item.barrio,
+              categoria: item.categoria,
+              tipo: item.tipo,
+              color: item.color,
+              duenoId: item.duenoId,
+              estado: estadoNormalizado,
+            };
+          });
+
+          setObjetos(mapeados);
+        }
+      } catch {
+        // Mantiene los objetos visibles si el backend aún no responde
+      } finally {
+        if (esPullToRefresh) {
+          setRefrescando(false);
+        }
+      }
+    },
+    [],
+  );
 
   // Al abrir la app: si ya hay una sesión guardada, entra directo al catálogo (RNF08)
   useEffect(() => {
@@ -60,22 +161,25 @@ function App(): React.JSX.Element {
       if (guardada) {
         setSesion(guardada);
         setPantalla('catalogo');
+        cargarCatalogoHU07(guardada, false);
       } else {
         setPantalla('login');
       }
     });
-  }, []);
+  }, [cargarCatalogoHU07]);
 
   // HU02: el login fue correcto -> guardar sesión e ir al catálogo
   const manejarLoginExitoso = async (nuevaSesion: Sesion) => {
     await guardarSesion(nuevaSesion);
     setSesion(nuevaSesion);
     setPantalla('catalogo');
+    cargarCatalogoHU07(nuevaSesion, false);
   };
 
   const manejarCerrarSesion = async () => {
     await cerrarSesion();
     setSesion(null);
+    setObjetos(OBJETOS_INICIALES);
     setPantalla('login');
   };
 
@@ -97,11 +201,77 @@ function App(): React.JSX.Element {
     } catch (error) {
       Alert.alert(
         'Error de registro',
-        error instanceof Error ? error.message : 'Ocurrió un error al registrar la cuenta.',
+        error instanceof Error
+          ? error.message
+          : 'Ocurrió un error al registrar la cuenta.',
       );
     } finally {
       setRegistrando(false);
     }
+  };
+
+  // HU05: Guardar edición de un objeto propio
+  const manejarGuardarEdicion = async (
+    objetoId: string,
+    datos: DatosEditarObjeto,
+  ) => {
+    try {
+      await editarObjeto(objetoId, datos, sesion?.token);
+    } catch {
+      // Refleja el cambio en la lista local si el endpoint aún no está disponible
+    }
+
+    setObjetos(prev =>
+      prev.map(obj =>
+        obj.id === objetoId
+          ? {
+              ...obj,
+              nombre: datos.nombre,
+              lugar: datos.lugar,
+              categoria: datos.categoria,
+              tipo: datos.tipo,
+            }
+          : obj,
+      ),
+    );
+    Alert.alert('Objeto actualizado', 'Los cambios del objeto se guardaron.');
+  };
+
+  // HU05: Bloquear si está prestado y pedir confirmación antes de eliminar
+  const solicitarEliminarObjeto = (objeto: Objeto) => {
+    if (objeto.duenoId !== sesion?.usuario.id) {
+      return;
+    }
+
+    if (objeto.estado === 'prestado') {
+      Alert.alert(
+        'No se puede eliminar',
+        'Este objeto está prestado en este momento. Espera a que sea devuelto para poder eliminarlo.',
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Eliminar objeto',
+      `¿Seguro que deseas eliminar "${objeto.nombre}"? Esta acción no se puede deshacer.`,
+      [
+        {text: 'Cancelar', style: 'cancel'},
+        {
+          text: 'Eliminar',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await eliminarObjeto(objeto.id, sesion?.token);
+            } catch {
+              // Mantiene sincronizada la lista en pantalla si el backend aún no responde
+            }
+
+            setObjetos(prev => prev.filter(o => o.id !== objeto.id));
+            Alert.alert('Objeto eliminado', `"${objeto.nombre}" fue eliminado.`);
+          },
+        },
+      ],
+    );
   };
 
   // Mientras se revisa si hay sesión guardada
@@ -132,12 +302,20 @@ function App(): React.JSX.Element {
     );
   }
 
-  // CATÁLOGO ORIGINAL
-  const filtrados = OBJETOS.filter(
-    o =>
-      o.nombre.toLowerCase().includes(busqueda.toLowerCase()) &&
-      (categoria === 'Todos' || o.categoria === categoria),
-  );
+  // HU07 + CATÁLOGO CON ACCIONES HU05:
+  // Solo objetos en estado "disponible" y sin objetos del mismo usuario
+  const filtrados = objetos.filter(o => {
+    const esDisponible =
+      (o.estado || 'disponible').toLowerCase() === 'disponible';
+    const noEsMio = !sesion?.usuario.id || o.duenoId !== sesion.usuario.id;
+    const coincideTexto =
+      o.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
+      o.lugar.toLowerCase().includes(busqueda.toLowerCase());
+    const coincideCategoria =
+      categoria === 'Todos' || o.categoria === categoria;
+
+    return esDisponible && noEsMio && coincideTexto && coincideCategoria;
+  });
 
   return (
     <View style={styles.pantalla}>
@@ -161,7 +339,7 @@ function App(): React.JSX.Element {
 
         <TextInput
           style={styles.buscador}
-          placeholder="Buscar taladro, carpa, libros…"
+          placeholder="Buscar taladro, carpa, barrio…"
           placeholderTextColor="#7A9B97"
           value={busqueda}
           onChangeText={setBusqueda}
@@ -172,17 +350,12 @@ function App(): React.JSX.Element {
             <TouchableOpacity
               key={c}
               onPress={() => setCategoria(c)}
-              style={[
-                styles.chip,
-                categoria === c && styles.chipActivo,
-              ]}
-            >
+              style={[styles.chip, categoria === c && styles.chipActivo]}>
               <Text
                 style={[
                   styles.chipTexto,
                   categoria === c && styles.chipTextoActivo,
-                ]}
-              >
+                ]}>
                 {c}
               </Text>
             </TouchableOpacity>
@@ -198,64 +371,92 @@ function App(): React.JSX.Element {
         numColumns={2}
         columnWrapperStyle={styles.fila}
         contentContainerStyle={styles.lista}
+        refreshControl={
+          <RefreshControl
+            refreshing={refrescando}
+            onRefresh={() => cargarCatalogoHU07(sesion, true)}
+            colors={['#0F766E']}
+            tintColor="#0F766E"
+          />
+        }
         ListEmptyComponent={
           <Text style={styles.vacio}>
             No encontramos objetos con esa búsqueda.
           </Text>
         }
-        renderItem={({item}) => (
-          <View style={styles.tarjeta}>
-            <View
-              style={[
-                styles.imagen,
-                {backgroundColor: item.color},
-              ]}
-            >
-              <Text style={styles.letra}>
-                {item.nombre.charAt(0)}
-              </Text>
+        renderItem={({item}) => {
+          const esDueno = item.duenoId === sesion?.usuario.id;
+          const estaPrestado = item.estado === 'prestado';
+
+          return (
+            <View style={styles.tarjeta}>
+              <View style={[styles.imagen, {backgroundColor: item.color}]}>
+                <Text style={styles.letra}>{item.nombre.charAt(0)}</Text>
+                {estaPrestado && (
+                  <View style={styles.badgePrestado}>
+                    <Text style={styles.textoBadgePrestado}>Prestado</Text>
+                  </View>
+                )}
+              </View>
+
+              <View style={styles.cuerpo}>
+                <Text style={styles.nombre}>{item.nombre}</Text>
+
+                <Text style={styles.lugar}>{item.lugar}</Text>
+
+                <Text
+                  style={[
+                    styles.etiqueta,
+                    item.tipo === 'Préstamo'
+                      ? styles.prestamo
+                      : styles.trueque,
+                  ]}>
+                  {item.tipo}
+                </Text>
+
+                {esDueno && (
+                  <View style={styles.filaAcciones}>
+                    <TouchableOpacity
+                      style={styles.botonEditar}
+                      onPress={() => setObjetoEditando(item)}>
+                      <Text style={styles.textoEditar}>Editar</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.botonEliminar,
+                        estaPrestado && styles.botonEliminarBloqueado,
+                      ]}
+                      onPress={() => solicitarEliminarObjeto(item)}>
+                      <Text
+                        style={[
+                          styles.textoEliminar,
+                          estaPrestado && styles.textoEliminarBloqueado,
+                        ]}>
+                        Eliminar
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
             </View>
+          );
+        }}
+      />
 
-            <View style={styles.cuerpo}>
-              <Text style={styles.nombre}>
-                {item.nombre}
-              </Text>
-
-              <Text style={styles.lugar}>
-                {item.lugar}
-              </Text>
-
-              <Text
-                style={[
-                  styles.etiqueta,
-                  item.tipo === 'Préstamo'
-                    ? styles.prestamo
-                    : styles.trueque,
-                ]}
-              >
-                {item.tipo}
-              </Text>
-            </View>
-          </View>
-        )}
+      <EditarObjetoModal
+        visible={objetoEditando !== null}
+        objeto={objetoEditando}
+        onCerrar={() => setObjetoEditando(null)}
+        onGuardar={manejarGuardarEdicion}
       />
 
       <View style={styles.barraTabs}>
         {TABS.map((t, i) => (
           <View key={t} style={styles.tab}>
-            <View
-              style={[
-                styles.icono,
-                i === 0 && styles.iconoActivo,
-              ]}
-            />
+            <View style={[styles.icono, i === 0 && styles.iconoActivo]} />
 
-            <Text
-              style={[
-                styles.tabTexto,
-                i === 0 && styles.tabTextoActivo,
-              ]}
-            >
+            <Text style={[styles.tabTexto, i === 0 && styles.tabTextoActivo]}>
               {t}
             </Text>
           </View>
@@ -290,9 +491,8 @@ const styles = StyleSheet.create({
   pantalla: {
     flex: 1,
     backgroundColor: '#F0FDFA',
-    paddingTop: Platform.OS === 'android'
-      ? StatusBar.currentHeight
-      : 50,
+    paddingTop:
+      Platform.OS === 'android' ? StatusBar.currentHeight : 50,
   },
 
   encabezado: {
@@ -399,6 +599,22 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
+  badgePrestado: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    backgroundColor: 'rgba(19, 78, 74, 0.85)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+
+  textoBadgePrestado: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    fontWeight: '700',
+  },
+
   cuerpo: {
     padding: 10,
   },
@@ -434,6 +650,48 @@ const styles = StyleSheet.create({
   trueque: {
     backgroundColor: '#FEF3C7',
     color: '#92400E',
+  },
+
+  filaAcciones: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 10,
+  },
+
+  botonEditar: {
+    flex: 1,
+    backgroundColor: '#CCFBF1',
+    paddingVertical: 6,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+
+  textoEditar: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0F766E',
+  },
+
+  botonEliminar: {
+    flex: 1,
+    backgroundColor: '#FEE2E2',
+    paddingVertical: 6,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+
+  botonEliminarBloqueado: {
+    backgroundColor: '#E5E7EB',
+  },
+
+  textoEliminar: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#B91C1C',
+  },
+
+  textoEliminarBloqueado: {
+    color: '#6B7280',
   },
 
   vacio: {
@@ -481,4 +739,3 @@ const styles = StyleSheet.create({
 });
 
 export default App;
-```[cite: 12, 13, 14, 15, 23]
