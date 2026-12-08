@@ -44,6 +44,12 @@ const objetoSchema = new mongoose.Schema(
         default: false,
     },
 
+    estado: {
+        type: String,
+        enum: ['disponible', 'prestado', 'intercambiado'],
+        default: 'disponible',
+    },
+
     propietario: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'Usuario',

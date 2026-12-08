@@ -3,6 +3,8 @@ require('../models/Notificacion');
 
 const Solicitud =
 require('../models/Solicitud');
+const Objeto =
+require('../models/Objeto');
 
 // HU14 - Consultar notificaciones
 // GET /api/notificaciones
@@ -68,23 +70,29 @@ async function obtenerRecordatorios(
     res
 ) {
 
-    const hoy = new Date();
-
     const manana = new Date();
 
     manana.setDate(
         manana.getDate() + 1
     );
 
-    const solicitudes =
-        await Solicitud.find({
+    const idsPropios = await Objeto.find({propietario: req.usuarioId}).distinct('_id');
+    const solicitudes = await Solicitud.find({
             estado: 'aceptada',
             fechaDevolucion: {
+                $ne: null,
                 $lte: manana,
             },
+            $or: [
+                {solicitante: req.usuarioId},
+                {objeto: {$in: idsPropios}},
+            ],
         })
-        .populate('objeto')
-        .populate('solicitante');
+        .populate('solicitante', 'nombre')
+        .populate({
+            path: 'objeto',
+            populate: {path: 'propietario', select: 'nombre'},
+        });
 
     return res.json({
         ok: true,

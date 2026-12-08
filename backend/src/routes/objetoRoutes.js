@@ -3,6 +3,7 @@ const express = require('express');
 const {
     publicarObjeto,
     editarObjeto,
+    cambiarEstadoObjeto,
     eliminarObjeto,
     misPublicaciones,
     catalogoObjetos,
@@ -27,6 +28,12 @@ router.put(
     '/:id',
     verificarToken,
     editarObjeto
+);
+
+router.patch(
+    '/:id/estado',
+    verificarToken,
+    cambiarEstadoObjeto
 );
 
 // HU05 - Eliminar objeto

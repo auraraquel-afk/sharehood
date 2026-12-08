@@ -103,14 +103,16 @@ const LoginScreen = ({onIrARegistro,onLoginExitoso}: LoginScreenProps) => {
           accessibilityLabel="Contraseña"
         />
 
-<Pressable
-  onPress={() =>
-    Alert.alert(
-      'Próximamente',
-      'La recuperación de contraseña estará disponible en otra versión.',
-    )
-  }
-  style={styles.olvido}></Pressable>
+        <Pressable
+          onPress={() =>
+            Alert.alert(
+              'Próximamente',
+              'La recuperación de contraseña estará disponible en otra versión.',
+            )
+          }
+          style={styles.olvido}>
+          <Text style={styles.enlace}>¿Olvidaste tu contraseña?</Text>
+        </Pressable>
 
 
 

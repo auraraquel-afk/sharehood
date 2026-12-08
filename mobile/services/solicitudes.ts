@@ -30,30 +30,134 @@ export type Historial = {
   recibidas: Solicitud[];
 };
 
-export function listarSolicitudes(token: string): Promise<Historial> {
-  return pedir<Historial>('/solicitudes', {token});
+type UsuarioApi = string | {_id?: string; id?: string; nombre?: string};
+type ObjetoApi = {
+  _id?: string;
+  id?: string;
+  nombre?: string;
+  categoria?: string;
+  fotos?: string[];
+  propietario?: UsuarioApi;
+};
+type SolicitudApi = {
+  _id?: string;
+  id?: string;
+  solicitante?: UsuarioApi;
+  objeto?: string | ObjetoApi;
+  tipo?: string;
+  estado?: string;
+  createdAt?: string;
+  fechaEntrega?: string;
+  fechaDevolucion?: string | null;
+};
+
+const COLORES_CATEGORIA: Record<string, string> = {
+  Herramientas: '#14B8A6',
+  Hogar: '#0F766E',
+  Camping: '#F59E0B',
+  Libros: '#5EEAD4',
+  Otros: '#2DD4BF',
+};
+
+function idDe(valor?: UsuarioApi | ObjetoApi | string | null): string {
+  if (!valor) {
+    return '';
+  }
+  if (typeof valor === 'string') {
+    return valor;
+  }
+  return String(valor._id ?? valor.id ?? '');
 }
 
-export function enviarSolicitud(
+function nombreDe(valor?: UsuarioApi): string {
+  return typeof valor === 'object' && valor !== null
+    ? valor.nombre || 'Vecino'
+    : 'Vecino';
+}
+
+function convertirSolicitud(
+  raw: SolicitudApi,
+  rol: Solicitud['rol'],
+): Solicitud {
+  const objeto = typeof raw.objeto === 'object' && raw.objeto !== null
+    ? raw.objeto
+    : null;
+  const objetoId = objeto ? idDe(objeto) : idDe(raw.objeto);
+  const propietario = objeto?.propietario;
+  const estado = (raw.estado || '').toLowerCase();
+  const categoria = objeto?.categoria || 'Otros';
+
+  return {
+    id: String(raw._id ?? raw.id ?? ''),
+    rol,
+    tipo: (raw.tipo || '').toLowerCase().includes('trueque')
+      ? 'Trueque'
+      : 'Préstamo',
+    estado: estado === 'aceptada'
+      ? 'Aceptada'
+      : estado === 'rechazada'
+        ? 'Rechazada'
+        : estado === 'devuelto'
+          ? 'Devuelto'
+          : 'Pendiente',
+    fecha: raw.createdAt || raw.fechaEntrega || new Date().toISOString(),
+    objeto: {
+      id: objetoId,
+      nombre: objeto?.nombre || 'Objeto no disponible',
+      foto: objeto?.fotos?.[0],
+      color: COLORES_CATEGORIA[categoria] || COLORES_CATEGORIA.Otros,
+    },
+    vecino: rol === 'enviada'
+      ? nombreDe(propietario)
+      : nombreDe(raw.solicitante),
+    publicacionId: objetoId || null,
+    fechaDevolucion: raw.fechaDevolucion || null,
+  };
+}
+
+export async function listarSolicitudes(token: string): Promise<Historial> {
+  const respuesta = await pedir<{
+    enviadas: SolicitudApi[];
+    recibidas: SolicitudApi[];
+  }>('/solicitudes/historial', {token});
+
+  return {
+    enviadas: (respuesta.enviadas || []).map(s => convertirSolicitud(s, 'enviada')),
+    recibidas: (respuesta.recibidas || []).map(s => convertirSolicitud(s, 'recibida')),
+  };
+}
+
+export async function enviarSolicitud(
   token: string,
   objetoId: string,
-): Promise<{solicitud: Solicitud}> {
-  return pedir<{solicitud: Solicitud}>('/solicitudes', {
+  tipoObjeto: 'Préstamo' | 'Trueque',
+): Promise<void> {
+  await pedir('/solicitudes', {
     token,
     method: 'POST',
-    body: JSON.stringify({objetoId}),
+    body: JSON.stringify({
+      objeto: objetoId,
+      objetoId,
+      tipo: tipoObjeto === 'Trueque' ? 'trueque' : 'prestamo',
+    }),
   });
 }
 
-export function responderSolicitud(
+export async function responderSolicitud(
   token: string,
   id: string,
   estado: Exclude<EstadoSolicitud, 'Pendiente'>,
   fechaDevolucion?: string,
-): Promise<{estado: string}> {
-  return pedir<{estado: string}>(`/solicitudes/${id}`, {
+): Promise<void> {
+  const ruta = estado === 'Aceptada'
+    ? `/solicitudes/${id}/aceptar`
+    : estado === 'Rechazada'
+      ? `/solicitudes/${id}/rechazar`
+      : `/solicitudes/${id}/devolver`;
+
+  await pedir(ruta, {
     token,
-    method: 'PATCH',
-    body: JSON.stringify({estado, fechaDevolucion}),
+    method: 'PUT',
+    body: JSON.stringify({fechaDevolucion}),
   });
 }

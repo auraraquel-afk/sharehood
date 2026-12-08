@@ -27,8 +27,13 @@ export type DatosObjeto = {
 };
 
 export async function listarObjetos(token: string): Promise<Objeto[]> {
-  const respuesta = await pedir<{objetos: Objeto[]}>('/objetos', {token});
-  return respuesta.objetos;
+  const respuesta = await pedir<{objetos: ObjetoApi[]}>('/objetos/catalogo', {token});
+  return respuesta.objetos.map(convertirObjeto);
+}
+
+export async function listarMisPublicaciones(token: string): Promise<Objeto[]> {
+  const respuesta = await pedir<{objetos: ObjetoApi[]}>('/objetos/mis-publicaciones', {token});
+  return respuesta.objetos.map(objeto => ({...convertirObjeto(objeto), esMio: true}));
 }
 
 export async function publicarObjeto(
@@ -52,12 +57,12 @@ export async function cambiarEstadoObjeto(
   id: string,
   estado: EstadoObjeto,
 ): Promise<Objeto> {
-  const respuesta = await pedir<{objeto: Objeto}>(`/objetos/${id}/estado`, {
+  const respuesta = await pedir<{objeto: ObjetoApi}>(`/objetos/${id}/estado`, {
     token,
     method: 'PATCH',
-    body: JSON.stringify({estado}),
+    body: JSON.stringify({estado: estado.toLowerCase()}),
   });
-  return respuesta.objeto;
+  return {...convertirObjeto(respuesta.objeto), esMio: true};
 }
 
 export async function eliminarObjeto(token: string, id: string): Promise<void> {
@@ -83,6 +88,7 @@ type ObjetoApi = {
   descripcion?: string;
   categoria: string;
   tipo: 'prestamo' | 'trueque';
+  estado?: 'disponible' | 'prestado' | 'intercambiado';
   fotos?: string[];
   disponible?: boolean;
   prestado?: boolean;
@@ -105,6 +111,10 @@ export function convertirObjeto(o: ObjetoApi): Objeto {
       ? o.propietario
       : {_id: String(o.propietario ?? ''), nombre: 'Vecino', barrio: ''};
 
+  const estado =
+    o.estado ||
+    (o.prestado ? 'prestado' : o.disponible === false ? 'intercambiado' : 'disponible');
+
   return {
     id: o._id,
     nombre: o.nombre,
@@ -113,7 +123,12 @@ export function convertirObjeto(o: ObjetoApi): Objeto {
     tipo: o.tipo === 'trueque' ? 'Trueque' : 'Préstamo',
     fotos: o.fotos ?? [],
     color: COLORES_CATEGORIA[o.categoria] ?? '#14B8A6',
-    estado: o.prestado ? 'Prestado' : 'Disponible',
+    estado:
+      estado === 'prestado'
+        ? 'Prestado'
+        : estado === 'intercambiado'
+          ? 'Intercambiado'
+          : 'Disponible',
     barrio: propietario.barrio ?? '',
     dueno: {id: propietario._id, nombre: propietario.nombre ?? 'Vecino'},
     creadoEn: o.createdAt ?? '',

@@ -35,22 +35,32 @@ function normalizarObjeto(raw: Record<string, unknown>, indice: number): ObjetoC
   const id = String(raw.id ?? raw._id ?? indice + 1);
   const nombre = String(raw.nombre ?? raw.titulo ?? 'Objeto sin nombre');
 
+  const propietario = raw.propietario as Record<string, unknown> | string | undefined;
+  const barrioPropietario =
+    typeof propietario === 'object' && propietario !== null
+      ? propietario.barrio
+      : undefined;
   const barrioBruto =
-    raw.barrio ?? raw.ubicacion ?? raw.lugar ?? 'Barrio por confirmar';
+    raw.barrio ?? barrioPropietario ?? raw.ubicacion ?? raw.lugar ?? 'Barrio por confirmar';
   const barrio = String(barrioBruto);
 
   const categoria = String(raw.categoria ?? 'General');
   const tipo = normalizarTipo(raw.tipo ?? raw.modalidad);
-  const estado = String(raw.estado ?? 'Disponible');
+  const estado = String(
+    raw.estado ?? (raw.prestado ? 'Prestado' : raw.disponible === false ? 'Prestado' : 'Disponible'),
+  );
 
   const duenoBruto =
-    raw.duenoId ?? raw.propietarioId ?? raw.usuarioId ?? raw.creadoPor ?? '';
+    raw.duenoId ?? raw.propietarioId ?? raw.propietario ?? raw.usuarioId ?? raw.creadoPor ?? '';
   const duenoId =
     typeof duenoBruto === 'object' && duenoBruto !== null
       ? String((duenoBruto as Record<string, unknown>).id ?? (duenoBruto as Record<string, unknown>)._id ?? '')
       : String(duenoBruto);
 
-  const fotoBruta = raw.foto ?? raw.fotoUrl ?? raw.imagen ?? raw.imagenUrl;
+  const fotos = raw.fotos;
+  const fotoBruta =
+    raw.foto ?? raw.fotoUrl ?? raw.imagen ?? raw.imagenUrl ??
+    (Array.isArray(fotos) ? fotos[0] : undefined);
   const fotoUrl =
     typeof fotoBruta === 'string' && fotoBruta.trim().length > 0
       ? fotoBruta.trim()
@@ -81,7 +91,7 @@ export async function obtenerCatalogoDisponible(
   let respuesta: Response;
 
   try {
-    respuesta = await fetch(`${API_BASE_URL}/objetos`, {
+    respuesta = await fetch(`${API_BASE_URL}/objetos/catalogo`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',

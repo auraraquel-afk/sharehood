@@ -43,6 +43,7 @@ async function publicarObjeto(req, res) {
         fotos: fotos || [],
         disponible: true,
         prestado: false,
+        estado: 'disponible',
         propietario: req.usuarioId,
     });
 
@@ -74,10 +75,19 @@ async function editarObjeto(req, res) {
         });
     }
 
+    const tipoRecibido = req.body.tipo;
+    const tipoNormalizado = typeof tipoRecibido === 'string'
+        ? tipoRecibido.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        : objeto.tipo;
+
+    if (!['prestamo', 'trueque'].includes(tipoNormalizado)) {
+        return res.status(400).json({ok: false, mensaje: 'Tipo inválido'});
+    }
+
     objeto.nombre = req.body.nombre || objeto.nombre;
     objeto.descripcion = req.body.descripcion || objeto.descripcion;
     objeto.categoria = req.body.categoria || objeto.categoria;
-    objeto.tipo = req.body.tipo || objeto.tipo;
+    objeto.tipo = tipoNormalizado;
     objeto.fotos = req.body.fotos || objeto.fotos;
 
     await objeto.save();
@@ -87,6 +97,36 @@ async function editarObjeto(req, res) {
         mensaje: 'Objeto actualizado correctamente',
         objeto,
     });
+}
+
+// PATCH /api/objetos/:id/estado
+async function cambiarEstadoObjeto(req, res) {
+    const estados = {
+        disponible: {disponible: true, prestado: false},
+        prestado: {disponible: false, prestado: true},
+        intercambiado: {disponible: false, prestado: false},
+    };
+    const estado = String(req.body.estado || '').toLowerCase();
+
+    if (!estados[estado]) {
+        return res.status(400).json({ok: false, mensaje: 'Estado inválido'});
+    }
+
+    const objeto = await Objeto.findById(req.params.id);
+    if (!objeto) {
+        return res.status(404).json({ok: false, mensaje: 'Objeto no encontrado'});
+    }
+    if (String(objeto.propietario) !== String(req.usuarioId)) {
+        return res.status(403).json({ok: false, mensaje: 'Solo el propietario puede cambiar el estado'});
+    }
+
+    objeto.estado = estado;
+    objeto.disponible = estados[estado].disponible;
+    objeto.prestado = estados[estado].prestado;
+    await objeto.save();
+    await objeto.populate('propietario', 'nombre barrio foto promedioCalificacion');
+
+    return res.json({ok: true, mensaje: 'Estado actualizado correctamente', objeto});
 }
 
 // HU05 - Eliminar objeto
@@ -110,10 +150,10 @@ async function eliminarObjeto(req, res) {
         });
     }
 
-    if (objeto.prestado) {
+    if (objeto.prestado || objeto.estado === 'intercambiado') {
         return res.status(400).json({
             ok: false,
-            mensaje: 'No se puede eliminar un objeto prestado',
+            mensaje: 'No se puede eliminar un objeto prestado o intercambiado',
         });
     }
 
@@ -133,7 +173,7 @@ async function misPublicaciones(req, res) {
 
     const objetos = await Objeto.find({
         propietario: req.usuarioId,
-    });
+    }).populate('propietario', 'nombre barrio foto promedioCalificacion');
 
     return res.json({
         ok: true,
@@ -179,6 +219,7 @@ async function buscarObjetos(req, res) {
 
     const filtro = {
         disponible: true,
+        propietario: {$ne: req.usuarioId},
     };
 
     if (categoria) {
@@ -244,5 +285,5 @@ async function detalleObjeto(req, res) {
     });
 }
 
-module.exports = { publicarObjeto, editarObjeto, eliminarObjeto, misPublicaciones,catalogoObjetos, buscarObjetos, detalleObjeto,};
+module.exports = { publicarObjeto, editarObjeto, cambiarEstadoObjeto, eliminarObjeto, misPublicaciones,catalogoObjetos, buscarObjetos, detalleObjeto,};
 

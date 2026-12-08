@@ -30,6 +30,7 @@ import {
   buscarObjetos,
   cambiarEstadoObjeto,
   eliminarObjeto,
+  listarMisPublicaciones,
   publicarObjeto,
 } from './services/objetos.ts';
 import {
@@ -94,21 +95,33 @@ function App(): React.JSX.Element {
 
     try {
       // allSettled: si una parte falla (ej. solicitudes), lo demás igual carga
-      const [rObjetos, rHistorial, rAvisos] = await Promise.allSettled([
+      const [rObjetos, rMios, rHistorial, rAvisos] = await Promise.allSettled([
         buscarObjetos(token),
+        listarMisPublicaciones(token),
         listarSolicitudes(token),
-        listarAvisos(token),
+        listarAvisos(token, miId || ''),
       ]);
 
-      if (rObjetos.status === 'fulfilled') {
-        setObjetos(
-          rObjetos.value.map(o => ({...o, esMio: o.dueno.id === miId})),
-        );
-      } else {
+      const disponibles = rObjetos.status === 'fulfilled'
+        ? rObjetos.value.map(o => ({...o, esMio: false}))
+        : [];
+      const propios = rMios.status === 'fulfilled' ? rMios.value : [];
+      setObjetos([...disponibles, ...propios]);
+
+      if (rObjetos.status === 'rejected') {
         Alert.alert(
           'No se pudo cargar el catálogo',
           rObjetos.reason instanceof Error
             ? rObjetos.reason.message
+            : 'Inténtalo de nuevo.',
+        );
+      }
+
+      if (rMios.status === 'rejected') {
+        Alert.alert(
+          'No se pudieron cargar tus publicaciones',
+          rMios.reason instanceof Error
+            ? rMios.reason.message
             : 'Inténtalo de nuevo.',
         );
       }
@@ -119,10 +132,20 @@ function App(): React.JSX.Element {
           ...(historial?.recibidas ?? []),
           ...(historial?.enviadas ?? []),
         ]);
+      } else {
+        setSolicitudes([]);
+        Alert.alert(
+          'No se pudieron cargar las solicitudes',
+          rHistorial.reason instanceof Error
+            ? rHistorial.reason.message
+            : 'Inténtalo de nuevo.',
+        );
       }
 
       if (rAvisos.status === 'fulfilled') {
         setAvisos(rAvisos.value ?? []);
+      } else {
+        setAvisos([]);
       }
 
     } finally {
@@ -266,10 +289,10 @@ function App(): React.JSX.Element {
       setObjetos(actuales => [{...creado, esMio: true}, ...actuales]);
       setBusqueda('');
       setCategoria('Todos');
-      setTab('catalogo');
+      setTab('perfil');
       Alert.alert(
         '¡Objeto publicado!',
-        `"${creado.nombre}" ya aparece en el catálogo como Disponible.`,
+        `"${creado.nombre}" está disponible para tus vecinos. Lo encontrarás en Mis publicaciones.`,
       );
       return true;
     } catch (error) {
@@ -347,7 +370,7 @@ function App(): React.JSX.Element {
     setEnviandoSolicitud(true);
 
     try {
-      await enviarSolicitud(token, objeto.id);
+      await enviarSolicitud(token, objeto.id, objeto.tipo);
       await cargarTodo();
       setDetalle(null);
       Alert.alert(
@@ -391,6 +414,11 @@ function App(): React.JSX.Element {
   };
 
   const aceptarSolicitud = (solicitud: Solicitud) => {
+    if (solicitud.tipo === 'Trueque') {
+      responder(solicitud, 'Aceptada', 'Intercambio aceptado.');
+      return;
+    }
+
     const DIA = 24 * 60 * 60 * 1000;
 
     const opcion = (texto: string, fecha: Date) => ({
