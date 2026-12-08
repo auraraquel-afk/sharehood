@@ -1,4 +1,4 @@
-import {Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, View,} from 'react-native';
 
 import type {Aviso} from '../services/notificaciones';
 import type {EstadoSolicitud, Solicitud} from '../services/solicitudes';
@@ -30,6 +30,7 @@ type Props = {
   onAceptar: (solicitud: Solicitud) => void;
   onRechazar: (solicitud: Solicitud) => void;
   onDevolver: (solicitud: Solicitud) => void;
+  onCalificar: (solicitud: Solicitud) => void;
   onIrAPublicar: () => void;
 };
 
@@ -39,9 +40,10 @@ type FilaProps = {
   onAceptar: (solicitud: Solicitud) => void;
   onRechazar: (solicitud: Solicitud) => void;
   onDevolver: (solicitud: Solicitud) => void;
+  onCalificar: (solicitud: Solicitud) => void;
 };
 
-function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProps) {
+function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver, onCalificar}: FilaProps) {
   const colores = COLORES_ESTADO[solicitud.estado] ?? COLORES_ESTADO.Pendiente;
 
   return (
@@ -73,13 +75,30 @@ function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProp
           {solicitud.estado}
         </Text>
       </View>
+{solicitud.estado === 'Aceptada' &&
+ solicitud.telefono ? (
+  <Text style={styles.telefono}>
+    📞 Contacto: {solicitud.telefono}
+  </Text>
+) : null}
 
       {recibida && solicitud.estado === 'Pendiente' ? (
+        
         <View style={styles.acciones}>
           <Pressable
-            onPress={() => onAceptar(solicitud)}
-            accessibilityRole="button"
-            style={styles.accion}>
+  onPress={() => {
+    onAceptar(solicitud);
+
+    if (solicitud.telefono) {
+      Alert.alert(
+        'Contacto del solicitante',
+        solicitud.telefono,
+      );
+    }
+  }}
+  
+  accessibilityRole="button"
+  style={styles.accion}>
             <Text style={styles.accionTexto}>Aceptar</Text>
           </Pressable>
           <Pressable
@@ -101,9 +120,24 @@ function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProp
           </Pressable>
         </View>
       ) : null}
+
+{solicitud.estado === 'Devuelto' ? (
+  <View style={styles.acciones}>
+    <Pressable
+      onPress={() => onCalificar(solicitud)}
+      accessibilityRole="button"
+      style={styles.accion}>
+      <Text style={styles.accionTexto}>
+        Calificar usuario
+      </Text>
+    </Pressable>
+  </View>
+) : null}
+      
     </View>
   );
 }
+
 
 // HU12 - Historial de solicitudes enviadas y recibidas, con devolución
 export default function SolicitudesScreen({
@@ -113,6 +147,7 @@ export default function SolicitudesScreen({
   onAceptar,
   onRechazar,
   onDevolver,
+  onCalificar,
   onIrAPublicar,
 }: Props) {
   return (
@@ -181,6 +216,7 @@ export default function SolicitudesScreen({
             onAceptar={onAceptar}
             onRechazar={onRechazar}
             onDevolver={onDevolver}
+            onCalificar={onCalificar}
           />
         ))
       )}
@@ -201,6 +237,7 @@ export default function SolicitudesScreen({
             onAceptar={onAceptar}
             onRechazar={onRechazar}
             onDevolver={onDevolver}
+            onCalificar={onCalificar}
           />
         ))
       )}
@@ -333,6 +370,14 @@ const styles = StyleSheet.create({
     borderColor: '#CCE7E3',
     marginBottom: 6,
   },
+telefono: {
+  marginTop: 4,
+  fontSize: 12,
+  fontWeight: '700',
+  color: '#0F776F',
+},
+
+
   accionTexto: {
     fontSize: 11.5,
     fontWeight: '700',

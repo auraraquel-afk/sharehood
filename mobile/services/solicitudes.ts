@@ -21,6 +21,7 @@ export type Solicitud = {
   fecha: string;
   objeto: ObjetoDeSolicitud;
   vecino: string;
+  telefono?: string;
   publicacionId: string | null;
   fechaDevolucion: string | null;
 };
@@ -30,19 +31,30 @@ export type Historial = {
   recibidas: Solicitud[];
 };
 
-export function listarSolicitudes(token: string): Promise<Historial> {
-  return pedir<Historial>('/solicitudes', {token});
+export function listarSolicitudes(
+  token: string,
+): Promise<Historial> {
+  return pedir<Historial>(
+    '/solicitudes/historial',
+    {token},
+  );
 }
-
 export function enviarSolicitud(
   token: string,
   objetoId: string,
+  tipo: 'prestamo' | 'trueque' = 'prestamo',
 ): Promise<{solicitud: Solicitud}> {
-  return pedir<{solicitud: Solicitud}>('/solicitudes', {
-    token,
-    method: 'POST',
-    body: JSON.stringify({objetoId}),
-  });
+  return pedir<{solicitud: Solicitud}>(
+    '/solicitudes',
+    {
+      token,
+      method: 'POST',
+      body: JSON.stringify({
+        objeto: objetoId,
+        tipo,
+      }),
+    },
+  );
 }
 
 export function responderSolicitud(
@@ -51,9 +63,20 @@ export function responderSolicitud(
   estado: Exclude<EstadoSolicitud, 'Pendiente'>,
   fechaDevolucion?: string,
 ): Promise<{estado: string}> {
-  return pedir<{estado: string}>(`/solicitudes/${id}`, {
-    token,
-    method: 'PATCH',
-    body: JSON.stringify({estado, fechaDevolucion}),
-  });
+
+  const accion =
+    estado === 'Aceptada'
+      ? 'aceptar'
+      : 'rechazar';
+
+  return pedir<{estado: string}>(
+    `/solicitudes/${id}/${accion}`,
+    {
+      token,
+      method: 'PUT',
+      body: JSON.stringify({
+        fechaDevolucion,
+      }),
+    },
+  );
 }

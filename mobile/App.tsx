@@ -487,19 +487,24 @@ function App(): React.JSX.Element {
     }
 
     if (tab === 'solicitudes') {
-      return (
-        <SolicitudesScreen
-          recibidas={solicitudes.filter(s => s.rol === 'recibida')}
-          enviadas={solicitudes.filter(s => s.rol === 'enviada')}
-          avisos={avisos}
-          onAceptar={aceptarSolicitud}
-          onRechazar={rechazarSolicitud}
-          onDevolver={marcarDevuelto}
-          onIrAPublicar={() => setTab('publicar')}
-        />
-      );
-    }
-
+  return (
+    <SolicitudesScreen
+      recibidas={solicitudes.filter(s => s.rol === 'recibida')}
+      enviadas={solicitudes.filter(s => s.rol === 'enviada')}
+      avisos={avisos}
+      onAceptar={aceptarSolicitud}
+      onRechazar={rechazarSolicitud}
+      onDevolver={marcarDevuelto}
+      onCalificar={(solicitud) =>
+        Alert.alert(
+          'Calificar usuario',
+          `Solicitud ${solicitud.id}`,
+        )
+      }
+      onIrAPublicar={() => setTab('publicar')}
+    />
+  );
+}
     if (tab === 'perfil') {
       return (
         <FlatList
@@ -573,7 +578,7 @@ function App(): React.JSX.Element {
             </Pressable>
           )}
         />
-      );
+      );   
     }
 
 
