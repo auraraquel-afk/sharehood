@@ -27,9 +27,9 @@ import {
   DatosObjeto,
   EstadoObjeto,
   Objeto,
+  buscarObjetos,
   cambiarEstadoObjeto,
   eliminarObjeto,
-  listarObjetos,
   publicarObjeto,
 } from './services/objetos.ts';
 import {
@@ -47,6 +47,8 @@ import {
 } from './services/sesion.ts';
 
 const CATEGORIAS = ['Todos', 'Herramientas', 'Hogar', 'Camping', 'Libros', 'Otros'];
+const TIPOS_FILTRO = ['Todos', 'Préstamo', 'Trueque'] as const;
+type TipoFiltro = (typeof TIPOS_FILTRO)[number];
 
 type Tab = 'catalogo' | 'publicar' | 'solicitudes' | 'perfil';
 
@@ -64,6 +66,12 @@ function App(): React.JSX.Element {
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [categoria, setCategoria] = useState('Todos');
+    // HU08 - filtros extra y resultados que vienen del backend
+  const [tipoFiltro, setTipoFiltro] = useState<TipoFiltro>('Todos');
+  const [barrioFiltro, setBarrioFiltro] = useState('');
+  const [resultados, setResultados] = useState<Objeto[]>([]);
+  const [buscando, setBuscando] = useState(false);
+  const [errorBusqueda, setErrorBusqueda] = useState('');
   const [registrando, setRegistrando] = useState(false);
   const [tab, setTab] = useState<Tab>('catalogo');
   const [objetos, setObjetos] = useState<Objeto[]>([]);
@@ -85,22 +93,38 @@ function App(): React.JSX.Element {
     setCargando(true);
 
     try {
-      const [listaObjetos, historial, listaAvisos] = await Promise.all([
-        listarObjetos(token),
+      // allSettled: si una parte falla (ej. solicitudes), lo demás igual carga
+      const [rObjetos, rHistorial, rAvisos] = await Promise.allSettled([
+        buscarObjetos(token),
         listarSolicitudes(token),
         listarAvisos(token),
       ]);
 
-      setObjetos(
-        listaObjetos.map(o => ({...o, esMio: o.dueno.id === miId})),
-      );
-      setSolicitudes([...historial.recibidas, ...historial.enviadas]);
-      setAvisos(listaAvisos);
-    } catch (error) {
-      Alert.alert(
-        'No se pudo cargar',
-        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
-      );
+      if (rObjetos.status === 'fulfilled') {
+        setObjetos(
+          rObjetos.value.map(o => ({...o, esMio: o.dueno.id === miId})),
+        );
+      } else {
+        Alert.alert(
+          'No se pudo cargar el catálogo',
+          rObjetos.reason instanceof Error
+            ? rObjetos.reason.message
+            : 'Inténtalo de nuevo.',
+        );
+      }
+
+      if (rHistorial.status === 'fulfilled') {
+        const historial = rHistorial.value;
+        setSolicitudes([
+          ...(historial?.recibidas ?? []),
+          ...(historial?.enviadas ?? []),
+        ]);
+      }
+
+      if (rAvisos.status === 'fulfilled') {
+        setAvisos(rAvisos.value ?? []);
+      }
+
     } finally {
       setCargando(false);
     }
@@ -124,6 +148,61 @@ function App(): React.JSX.Element {
     }
   }, [pantalla, cargarTodo]);
 
+    // HU08: busca en el backend cada vez que cambia un filtro.
+  // Espera 400 ms después de la última tecla para no llamar a la API en cada letra.
+  useEffect(() => {
+    if (pantalla !== 'catalogo' || !token) {
+      return;
+    }
+
+    let cancelado = false;
+    const espera = setTimeout(async () => {
+      setBuscando(true);
+      try {
+        const lista = await buscarObjetos(token, {
+          nombre: busqueda,
+          categoria,
+          tipo: tipoFiltro,
+          barrio: barrioFiltro,
+        });
+        if (!cancelado) {
+          setResultados(lista.map(o => ({...o, esMio: o.dueno.id === miId})));
+          setErrorBusqueda('');
+        }
+      } catch (error) {
+        if (!cancelado) {
+          setResultados([]);
+          setErrorBusqueda(
+            error instanceof Error ? error.message : 'No se pudo buscar.',
+          );
+        }
+      } finally {
+        if (!cancelado) {
+          setBuscando(false);
+        }
+
+      }
+    }, 400);
+
+    return () => {
+      cancelado = true;
+      clearTimeout(espera);
+    };
+  }, [pantalla, token, miId, busqueda, categoria, tipoFiltro, barrioFiltro, objetos]);
+
+  const hayFiltros =
+    busqueda.trim() !== '' ||
+    categoria !== 'Todos' ||
+    tipoFiltro !== 'Todos' ||
+    barrioFiltro.trim() !== '';
+
+  const limpiarFiltros = () => {
+    setBusqueda('');
+    setCategoria('Todos');
+    setTipoFiltro('Todos');
+    setBarrioFiltro('');
+  };
+  
   // HU02: el login fue correcto -> guardar sesión e ir al catálogo
   const manejarLoginExitoso = async (nuevaSesion: Sesion) => {
     await guardarSesion(nuevaSesion);
@@ -369,11 +448,8 @@ function App(): React.JSX.Element {
   }
   const misObjetos = objetos.filter(o => o.esMio);
 
-  const filtrados = objetos.filter(
-    o =>
-      o.nombre.toLowerCase().includes(busqueda.toLowerCase()) &&
-      (categoria === 'Todos' || o.categoria === categoria),
-  );
+    // HU08: el filtrado ahora lo hace el backend (/objetos/busqueda)
+  const filtrados = resultados;
 
   if (detalle) {
     return (
@@ -513,12 +589,30 @@ function App(): React.JSX.Element {
         refreshControl={
           <RefreshControl refreshing={cargando} onRefresh={cargarTodo} />
         }
-        ListEmptyComponent={
-          <Text style={styles.vacio}>
-            {cargando
-              ? 'Cargando objetos…'
-              : 'No encontramos objetos con esa búsqueda.'}
-          </Text>
+               ListEmptyComponent={
+          buscando || cargando ? (
+            <Text style={styles.vacio}>Buscando objetos…</Text>
+          ) : errorBusqueda ? (
+            <Text style={styles.vacio}>{errorBusqueda}</Text>
+          ) : hayFiltros ? (
+            // HU08: mensaje claro cuando no hay resultados
+            <View style={styles.vacioBusqueda}>
+              <Text style={styles.vacioTitulo}>Sin resultados</Text>
+              <Text style={[styles.vacio, styles.vacioTexto]}>
+                No encontramos objetos
+                {busqueda.trim() ? ` que coincidan con "${busqueda.trim()}"` : ''}
+                {' '}con los filtros elegidos. Prueba con otra palabra o limpia los
+                filtros.
+              </Text>
+              <Pressable style={styles.botonLimpiar} onPress={limpiarFiltros}>
+                <Text style={styles.botonLimpiarTexto}>Limpiar filtros</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={styles.vacio}>
+              Todavía no hay objetos publicados en tu comunidad.
+            </Text>
+          )
         }
         renderItem={({item}) => (
           <Pressable
@@ -618,9 +712,48 @@ function App(): React.JSX.Element {
               ))}
             </ScrollView>
 
-            <Text style={styles.subtitulo}>
-              {filtrados.length} objeto{filtrados.length === 1 ? '' : 's'} cerca de ti
-            </Text>
+                        {/* HU08 - filtro por tipo */}
+            <View style={styles.filaFiltros}>
+              {TIPOS_FILTRO.map(t => (
+                <TouchableOpacity
+                  key={t}
+                  onPress={() => setTipoFiltro(t)}
+                  style={[styles.chip, tipoFiltro === t && styles.chipActivo]}>
+                  <Text
+                    style={[
+                      styles.chipTexto,
+                      tipoFiltro === t && styles.chipTextoActivo,
+                    ]}>
+                    {t === 'Todos' ? 'Todo tipo' : t}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {/* HU08 - filtro por barrio */}
+            <TextInput
+              style={styles.buscadorBarrio}
+              placeholder="Filtrar por barrio (ej. El Ingenio)"
+              placeholderTextColor="#7A9B97"
+              value={barrioFiltro}
+              onChangeText={setBarrioFiltro}
+            />
+
+            <View style={styles.filaResultado}>
+              <Text style={styles.subtitulo}>
+                {buscando
+                  ? 'Buscando…'
+                  : `${filtrados.length} objeto${filtrados.length === 1 ? '' : 's'} encontrado${filtrados.length === 1 ? '' : 's'}`}
+
+              </Text>
+
+              {/* HU08 - botón para limpiar los filtros */}
+              {hayFiltros ? (
+                <Pressable onPress={limpiarFiltros} hitSlop={10}>
+                  <Text style={styles.limpiar}>Limpiar filtros</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </>
         ) : null}
       </View>
@@ -652,6 +785,63 @@ function App(): React.JSX.Element {
 export default App;
 
 const styles = StyleSheet.create({
+  // ---- HU08 - Buscar y filtrar ----
+  filaFiltros: {
+    flexDirection: 'row',
+    marginTop: 8,
+  },
+  buscadorBarrio: {
+    height: 42,
+    borderWidth: 1,
+    borderColor: '#CCE7E2',
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 14,
+    color: '#1F3D3A',
+    fontSize: 14,
+    marginTop: 10,
+  },
+  filaResultado: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  limpiar: {
+    color: '#0F766E',
+    fontSize: 14,
+    fontWeight: '700',
+    marginTop: 16,
+    marginBottom: 10,
+  },
+  vacioBusqueda: {
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+
+  vacioTitulo: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F3D3A',
+    marginTop: 32,
+  },
+  vacioTexto: {
+    marginTop: 8,
+  },
+  botonLimpiar: {
+    marginTop: 14,
+    paddingHorizontal: 20,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 2,
+    borderColor: '#0F766E',
+    justifyContent: 'center',
+  },
+  botonLimpiarTexto: {
+    color: '#0F766E',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+
   centrado: {
     flex: 1,
     alignItems: 'center',
