@@ -250,9 +250,13 @@ function App(): React.JSX.Element {
   };
 
   // HU04: PublicarScreen validó los datos -> enviarlos a la API
-  const manejarPublicacion = async (datos: DatosObjeto) => {
-    if (publicando || !token) {
-      return;
+  const manejarPublicacion = async (datos: DatosObjeto): Promise<boolean> => {
+    if (publicando) {
+      return false;
+    }
+    if (!token) {
+      Alert.alert('Sesión vencida', 'Inicia sesión de nuevo para publicar.');
+      return false;
     }
 
     setPublicando(true);
@@ -267,11 +271,13 @@ function App(): React.JSX.Element {
         '¡Objeto publicado!',
         `"${creado.nombre}" ya aparece en el catálogo como Disponible.`,
       );
+      return true;
     } catch (error) {
       Alert.alert(
         'No se pudo publicar',
         error instanceof Error ? error.message : 'Inténtalo de nuevo.',
       );
+      return false;
     } finally {
       setPublicando(false);
     }

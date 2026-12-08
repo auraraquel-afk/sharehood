@@ -23,7 +23,7 @@ const MAX_FOTOS = 3;
 
 type Props = {
   barrio: string;
-  onPublicado: (datos: DatosObjeto) => Promise<void> | void;
+  onPublicado: (datos: DatosObjeto) => Promise<boolean> | boolean;
   cargando?: boolean;
 };
 
@@ -147,7 +147,10 @@ export default function PublicarScreen({barrio, onPublicado, cargando = false}: 
       color: COLORES[Math.floor(Math.random() * COLORES.length)],
     };
 
-    await onPublicado(datos);
+    const publicada = await onPublicado(datos);
+    if (!publicada) {
+      return;
+    }
 
     setNombre('');
     setDescripcion('');

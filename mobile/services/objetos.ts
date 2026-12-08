@@ -35,12 +35,16 @@ export async function publicarObjeto(
   token: string,
   datos: DatosObjeto,
 ): Promise<Objeto> {
-  const respuesta = await pedir<{objeto: Objeto}>('/objetos', {
+  const respuesta = await pedir<{objeto: ObjetoApi}>('/objetos', {
     token,
     method: 'POST',
-    body: JSON.stringify(datos),
+    // La API valida los valores internos "prestamo" y "trueque".
+    body: JSON.stringify({
+      ...datos,
+      tipo: datos.tipo === 'Trueque' ? 'trueque' : 'prestamo',
+    }),
   });
-  return respuesta.objeto;
+  return {...convertirObjeto(respuesta.objeto), esMio: true};
 }
 
 export async function cambiarEstadoObjeto(
