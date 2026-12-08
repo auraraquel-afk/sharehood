@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   Platform,
   Pressable,
   RefreshControl,
@@ -15,17 +16,29 @@ import {
   View,
 } from 'react-native';
 
-import EditarObjetoModal from './screens/EditarObjetoModal';
 import LoginScreen from './screens/LoginScreen';
+import DetalleObjetoScreen from './screens/DetalleObjetoScreen';
+import DetallePublicacionScreen from './screens/DetallePublicacionScreen';
+import PublicarScreen from './screens/PublicarScreen';
 import RegistroScreen, {DatosRegistro} from './screens/RegistroScreen';
+import SolicitudesScreen from './screens/SolicitudesScreen';
 import {registrarUsuario} from './services/authService.ts';
-import {obtenerCatalogoDisponible} from './services/catalogoService';
 import {
-  DatosEditarObjeto,
+  DatosObjeto,
+  EstadoObjeto,
   Objeto,
-  editarObjeto,
+  cambiarEstadoObjeto,
   eliminarObjeto,
-} from './services/objetoServicio.ts';
+  listarObjetos,
+  publicarObjeto,
+} from './services/objetos.ts';
+import {
+  Solicitud,
+  enviarSolicitud,
+  listarSolicitudes,
+  responderSolicitud,
+} from './services/solicitudes.ts';
+import {Aviso, listarAvisos} from './services/notificaciones.ts';
 import {
   Sesion,
   cerrarSesion,
@@ -33,153 +46,100 @@ import {
   obtenerSesion,
 } from './services/sesion.ts';
 
-const OBJETOS_INICIALES: Objeto[] = [
-  {
-    id: '1',
-    nombre: 'Taladro Bosch',
-    lugar: 'El Ingenio · 300 m',
-    categoria: 'Herramientas',
-    tipo: 'Préstamo',
-    color: '#14B8A6',
-    duenoId: '1',
-    estado: 'disponible',
-  },
-  {
-    id: '2',
-    nombre: 'Carpa 4 personas',
-    lugar: 'Ciudad Jardín · 1 km',
-    categoria: 'Camping',
-    tipo: 'Trueque',
-    color: '#F59E0B',
-    duenoId: '1',
-    estado: 'prestado',
-  },
-  {
-    id: '3',
-    nombre: 'Escalera 2 m',
-    lugar: 'El Ingenio · 500 m',
-    categoria: 'Hogar',
-    tipo: 'Préstamo',
-    color: '#0F766E',
-    duenoId: 'otro-vecino-2',
-    estado: 'disponible',
-  },
-  {
-    id: '4',
-    nombre: 'Libros de cocina',
-    lugar: 'Pance · 2 km',
-    categoria: 'Libros',
-    tipo: 'Trueque',
-    color: '#5EEAD4',
-    duenoId: 'otro-vecino-3',
-    estado: 'disponible',
-  },
-  {
-    id: '5',
-    nombre: 'Pulidora',
-    lugar: 'El Ingenio · 200 m',
-    categoria: 'Herramientas',
-    tipo: 'Préstamo',
-    color: '#14B8A6',
-    duenoId: 'otro-vecino-2',
-    estado: 'disponible',
-  },
-  {
-    id: '6',
-    nombre: 'Mesa plegable',
-    lugar: 'Ciudad Jardín · 800 m',
-    categoria: 'Hogar',
-    tipo: 'Préstamo',
-    color: '#0F766E',
-    duenoId: 'otro-vecino-4',
-    estado: 'disponible',
-  },
+const CATEGORIAS = ['Todos', 'Herramientas', 'Hogar', 'Camping', 'Libros', 'Otros'];
+
+type Tab = 'catalogo' | 'publicar' | 'solicitudes' | 'perfil';
+
+const TABS: {id: Tab; nombre: string}[] = [
+  {id: 'catalogo', nombre: 'Catálogo'},
+  {id: 'publicar', nombre: 'Publicar'},
+  {id: 'solicitudes', nombre: 'Solicitudes'},
+  {id: 'perfil', nombre: 'Perfil'},
 ];
 
-const CATEGORIAS = ['Todos', 'Herramientas', 'Hogar', 'Camping', 'Libros'];
-const TABS = ['Catálogo', 'Publicar', 'Solicitudes', 'Perfil'];
-
-type Pantalla = 'cargando' | 'login' | 'registro' | 'catalogo';
+type Pantalla = 'cargando' | 'login' | 'registro' | 'recuperar' | 'catalogo';
 
 function App(): React.JSX.Element {
   const [pantalla, setPantalla] = useState<Pantalla>('cargando');
   const [sesion, setSesion] = useState<Sesion | null>(null);
-  const [objetos, setObjetos] = useState<Objeto[]>(OBJETOS_INICIALES);
-  const [objetoEditando, setObjetoEditando] = useState<Objeto | null>(null);
   const [busqueda, setBusqueda] = useState('');
   const [categoria, setCategoria] = useState('Todos');
   const [registrando, setRegistrando] = useState(false);
-  const [refrescando, setRefrescando] = useState(false);
+  const [tab, setTab] = useState<Tab>('catalogo');
+  const [objetos, setObjetos] = useState<Objeto[]>([]);
+  const [solicitudes, setSolicitudes] = useState<Solicitud[]>([]);
+  const [avisos, setAvisos] = useState<Aviso[]>([]);
+  const [detalle, setDetalle] = useState<Objeto | null>(null);
+  const [publicando, setPublicando] = useState(false);
+  const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
+  const [cargando, setCargando] = useState(false);
 
-  // HU07: Consulta el catálogo disponible desde el backend (con fallback a lista local)
-  const cargarCatalogoHU07 = useCallback(
-    async (sesionActual: Sesion | null, esPullToRefresh = false) => {
-      if (esPullToRefresh) {
-        setRefrescando(true);
-      }
+  const token = sesion?.token || '';
+  const miId = sesion?.usuario.id;
 
-      try {
-        const disponibles = await obtenerCatalogoDisponible(
-          sesionActual?.usuario.id,
-          sesionActual?.token,
-        );
-        if (disponibles.length > 0) {
-          const mapeados: Objeto[] = disponibles.map(item => {
-            const estadoNormalizado: Objeto['estado'] =
-              item.estado.toLowerCase() === 'prestado'
-                ? 'prestado'
-                : 'disponible';
+  const cargarTodo = useCallback(async () => {
+    if (!token) {
+      return;
+    }
 
-            return {
-              id: item.id,
-              nombre: item.nombre,
-              lugar: item.barrio,
-              categoria: item.categoria,
-              tipo: item.tipo,
-              color: item.color,
-              duenoId: item.duenoId,
-              estado: estadoNormalizado,
-            };
-          });
+    setCargando(true);
 
-          setObjetos(mapeados);
-        }
-      } catch {
-        // Mantiene los objetos visibles si el backend aún no responde
-      } finally {
-        if (esPullToRefresh) {
-          setRefrescando(false);
-        }
-      }
-    },
-    [],
-  );
+    try {
+      const [listaObjetos, historial, listaAvisos] = await Promise.all([
+        listarObjetos(token),
+        listarSolicitudes(token),
+        listarAvisos(token),
+      ]);
 
-  // Al abrir la app: si ya hay una sesión guardada, entra directo al catálogo (RNF08)
+      setObjetos(
+        listaObjetos.map(o => ({...o, esMio: o.dueno.id === miId})),
+      );
+      setSolicitudes([...historial.recibidas, ...historial.enviadas]);
+      setAvisos(listaAvisos);
+    } catch (error) {
+      Alert.alert(
+        'No se pudo cargar',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      );
+    } finally {
+      setCargando(false);
+    }
+  }, [token, miId]);
+
+  // Al abrir la app: si ya hay sesión guardada, entra directo al catálogo (RNF08)
   useEffect(() => {
     obtenerSesion().then(guardada => {
       if (guardada) {
         setSesion(guardada);
         setPantalla('catalogo');
-        cargarCatalogoHU07(guardada, false);
       } else {
         setPantalla('login');
       }
     });
-  }, [cargarCatalogoHU07]);
+  }, []);
+
+  useEffect(() => {
+    if (pantalla === 'catalogo') {
+      cargarTodo();
+    }
+  }, [pantalla, cargarTodo]);
 
   // HU02: el login fue correcto -> guardar sesión e ir al catálogo
   const manejarLoginExitoso = async (nuevaSesion: Sesion) => {
     await guardarSesion(nuevaSesion);
     setSesion(nuevaSesion);
+    setTab('catalogo');
     setPantalla('catalogo');
-    cargarCatalogoHU07(nuevaSesion, false);
   };
 
   const manejarCerrarSesion = async () => {
     await cerrarSesion();
     setSesion(null);
-    setObjetos(OBJETOS_INICIALES);
+    setObjetos([]);
+    setSolicitudes([]);
+    setAvisos([]);
+    setDetalle(null);
+    setTab('catalogo');
     setPantalla('login');
   };
 
@@ -210,69 +170,173 @@ function App(): React.JSX.Element {
     }
   };
 
-  // HU05: Guardar edición de un objeto propio
-  const manejarGuardarEdicion = async (
-    objetoId: string,
-    datos: DatosEditarObjeto,
-  ) => {
-    try {
-      await editarObjeto(objetoId, datos, sesion?.token);
-    } catch {
-      // Refleja el cambio en la lista local si el endpoint aún no está disponible
+  // HU04: PublicarScreen validó los datos -> enviarlos a la API
+  const manejarPublicacion = async (datos: DatosObjeto) => {
+    if (publicando || !token) {
+      return;
     }
 
-    setObjetos(prev =>
-      prev.map(obj =>
-        obj.id === objetoId
-          ? {
-              ...obj,
-              nombre: datos.nombre,
-              lugar: datos.lugar,
-              categoria: datos.categoria,
-              tipo: datos.tipo,
-            }
-          : obj,
-      ),
-    );
-    Alert.alert('Objeto actualizado', 'Los cambios del objeto se guardaron.');
+    setPublicando(true);
+
+    try {
+      const creado = await publicarObjeto(token, datos);
+      setObjetos(actuales => [{...creado, esMio: true}, ...actuales]);
+      setBusqueda('');
+      setCategoria('Todos');
+      setTab('catalogo');
+      Alert.alert(
+        '¡Objeto publicado!',
+        `"${creado.nombre}" ya aparece en el catálogo como Disponible.`,
+      );
+    } catch (error) {
+      Alert.alert(
+        'No se pudo publicar',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      );
+    } finally {
+      setPublicando(false);
+    }
   };
 
-  // HU05: Bloquear si está prestado y pedir confirmación antes de eliminar
-  const solicitarEliminarObjeto = (objeto: Objeto) => {
-    if (objeto.duenoId !== sesion?.usuario.id) {
+
+  // HU05: detalle de una publicación propia
+  const abrirDetalle = (objeto: Objeto) => {
+    setDetalle(objeto);
+  };
+
+  const volverDeDetalle = () => {
+    setDetalle(null);
+  };
+
+  const manejarCambioEstado = async (estado: EstadoObjeto) => {
+    if (!detalle || !token) {
       return;
     }
 
-    if (objeto.estado === 'prestado') {
-      Alert.alert(
-        'No se puede eliminar',
-        'Este objeto está prestado en este momento. Espera a que sea devuelto para poder eliminarlo.',
+    try {
+      const actualizado = await cambiarEstadoObjeto(token, detalle.id, estado);
+      setObjetos(actuales =>
+        actuales.map(o =>
+          o.id === actualizado.id ? {...o, ...actualizado, esMio: true} : o,
+        ),
       );
+      setDetalle(prev => (prev ? {...prev, ...actualizado, esMio: true} : prev));
+    } catch (error) {
+      Alert.alert(
+        'No se pudo cambiar el estado',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      );
+    }
+  };
+
+  const manejarEliminar = async () => {
+    if (!detalle || !token) {
       return;
     }
+
+    const id = detalle.id;
+
+    try {
+      await eliminarObjeto(token, id);
+      setObjetos(actuales => actuales.filter(o => o.id !== id));
+      setSolicitudes(actuales => actuales.filter(s => s.objeto.id !== id));
+      setDetalle(null);
+      Alert.alert(
+        'Publicación eliminada',
+        'El objeto ya no aparece en el catálogo.',
+      );
+    } catch (error) {
+      Alert.alert(
+        'No se pudo eliminar',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      );
+    }
+  };
+
+  // HU12: enviar una solicitud por un objeto de otro vecino
+  const solicitarObjeto = async (objeto: Objeto) => {
+    if (!token || enviandoSolicitud) {
+      return;
+    }
+
+    setEnviandoSolicitud(true);
+
+    try {
+      await enviarSolicitud(token, objeto.id);
+      await cargarTodo();
+      setDetalle(null);
+      Alert.alert(
+        'Solicitud enviada',
+        `Le pediste "${objeto.nombre}" a ${objeto.dueno.nombre}.`,
+      );
+    } catch (error) {
+      Alert.alert(
+        'No se pudo enviar',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      );
+    } finally {
+      setEnviandoSolicitud(false);
+    }
+  };
+
+  const alTocarObjeto = (objeto: Objeto) => {
+    setDetalle(objeto);
+  };
+
+  const responder = async (
+    solicitud: Solicitud,
+    estado: 'Aceptada' | 'Rechazada' | 'Devuelto',
+    mensaje: string,
+    fechaDevolucion?: string,
+  ) => {
+    if (!token) {
+      return;
+    }
+
+    try {
+      await responderSolicitud(token, solicitud.id, estado, fechaDevolucion);
+      await cargarTodo();
+      Alert.alert('Solicitud actualizada', mensaje);
+    } catch (error) {
+      Alert.alert(
+        'No se pudo responder',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      );
+    }
+  };
+
+  const aceptarSolicitud = (solicitud: Solicitud) => {
+    const DIA = 24 * 60 * 60 * 1000;
+
+    const opcion = (texto: string, fecha: Date) => ({
+      text: texto,
+      onPress: () =>
+        responder(
+          solicitud,
+          'Aceptada',
+          `Devolución acordada para el ${fecha.toLocaleDateString('es-CO')}.`,
+          fecha.toISOString(),
+        ),
+    });
 
     Alert.alert(
-      'Eliminar objeto',
-      `¿Seguro que deseas eliminar "${objeto.nombre}"? Esta acción no se puede deshacer.`,
+      'Fecha de devolución',
+      `¿Cuándo debe devolverse "${solicitud.objeto.nombre}"? Avisaremos un día antes a los dos.`,
       [
+        opcion('Hoy (para probar)', new Date()),
+        opcion('En 1 día', new Date(Date.now() + DIA)),
+        opcion('En 3 días', new Date(Date.now() + 3 * DIA)),
+        opcion('En 7 días', new Date(Date.now() + 7 * DIA)),
         {text: 'Cancelar', style: 'cancel'},
-        {
-          text: 'Eliminar',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await eliminarObjeto(objeto.id, sesion?.token);
-            } catch {
-              // Mantiene sincronizada la lista en pantalla si el backend aún no responde
-            }
-
-            setObjetos(prev => prev.filter(o => o.id !== objeto.id));
-            Alert.alert('Objeto eliminado', `"${objeto.nombre}" fue eliminado.`);
-          },
-        },
       ],
     );
   };
+
+  const rechazarSolicitud = (solicitud: Solicitud) =>
+    responder(solicitud, 'Rechazada', 'Rechazaste la solicitud.');
+
+  const marcarDevuelto = (solicitud: Solicitud) =>
+    responder(solicitud, 'Devuelto', 'El objeto vuelve a estar Disponible.');
 
   // Mientras se revisa si hay sesión guardada
   if (pantalla === 'cargando') {
@@ -293,6 +357,8 @@ function App(): React.JSX.Element {
     );
   }
 
+
+
   if (pantalla === 'login') {
     return (
       <LoginScreen
@@ -301,170 +367,289 @@ function App(): React.JSX.Element {
       />
     );
   }
+  const misObjetos = objetos.filter(o => o.esMio);
 
-  // HU07 + CATÁLOGO CON ACCIONES HU05:
-  // Solo objetos en estado "disponible" y sin objetos del mismo usuario
-  const filtrados = objetos.filter(o => {
-    const esDisponible =
-      (o.estado || 'disponible').toLowerCase() === 'disponible';
-    const noEsMio = !sesion?.usuario.id || o.duenoId !== sesion.usuario.id;
-    const coincideTexto =
-      o.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
-      o.lugar.toLowerCase().includes(busqueda.toLowerCase());
-    const coincideCategoria =
-      categoria === 'Todos' || o.categoria === categoria;
+  const filtrados = objetos.filter(
+    o =>
+      o.nombre.toLowerCase().includes(busqueda.toLowerCase()) &&
+      (categoria === 'Todos' || o.categoria === categoria),
+  );
 
-    return esDisponible && noEsMio && coincideTexto && coincideCategoria;
-  });
+  if (detalle) {
+    return (
+      <View style={styles.pantalla}>
+        <StatusBar barStyle="dark-content" />
 
-  return (
-    <View style={styles.pantalla}>
-      <StatusBar barStyle="dark-content" />
-
-      <View style={styles.encabezado}>
-        <Text style={styles.logo}>
-          Share<Text style={styles.logoAcento}>Hood</Text>
-        </Text>
-
-        <View style={styles.filaSaludo}>
-          <Text style={styles.saludo}>
-            Hola, {sesion?.usuario.nombre.split(' ')[0] || 'vecino'}
-          </Text>
-          <Pressable onPress={manejarCerrarSesion} hitSlop={10}>
-            <Text style={styles.salir}>Cerrar sesión</Text>
-          </Pressable>
-        </View>
-
-        <Text style={styles.titulo}>¿Qué necesitas hoy?</Text>
-
-        <TextInput
-          style={styles.buscador}
-          placeholder="Buscar taladro, carpa, barrio…"
-          placeholderTextColor="#7A9B97"
-          value={busqueda}
-          onChangeText={setBusqueda}
-        />
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          {CATEGORIAS.map(c => (
-            <TouchableOpacity
-              key={c}
-              onPress={() => setCategoria(c)}
-              style={[styles.chip, categoria === c && styles.chipActivo]}>
-              <Text
-                style={[
-                  styles.chipTexto,
-                  categoria === c && styles.chipTextoActivo,
-                ]}>
-                {c}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-
-        <Text style={styles.subtitulo}>Cerca de ti</Text>
+        {detalle.esMio ? (
+          <DetallePublicacionScreen
+            publicacion={detalle}
+            onVolver={volverDeDetalle}
+            onCambiarEstado={manejarCambioEstado}
+            onEliminar={manejarEliminar}
+          />
+        ) : (
+          <DetalleObjetoScreen
+            objeto={detalle}
+            onVolver={volverDeDetalle}
+            onSolicitar={() => solicitarObjeto(detalle)}
+            enviando={enviandoSolicitud}
+          />
+        )}
       </View>
+    );
+  }
 
+  const renderContenido = () => {
+    if (tab === 'publicar') {
+      return (
+        <PublicarScreen
+          barrio={sesion?.usuario.barrio || ''}
+          onPublicado={manejarPublicacion}
+          cargando={publicando}
+        />
+      );
+    }
+
+    if (tab === 'solicitudes') {
+      return (
+        <SolicitudesScreen
+          recibidas={solicitudes.filter(s => s.rol === 'recibida')}
+          enviadas={solicitudes.filter(s => s.rol === 'enviada')}
+          avisos={avisos}
+          onAceptar={aceptarSolicitud}
+          onRechazar={rechazarSolicitud}
+          onDevolver={marcarDevuelto}
+          onIrAPublicar={() => setTab('publicar')}
+        />
+      );
+    }
+
+    if (tab === 'perfil') {
+      return (
+        <FlatList
+          key="lista-perfil"
+          data={misObjetos}
+          keyExtractor={item => item.id}
+          contentContainerStyle={styles.listaPerfil}
+          refreshControl={
+            <RefreshControl refreshing={cargando} onRefresh={cargarTodo} />
+          }
+          ListHeaderComponent={
+            <View>
+              <Text style={styles.placeholderTitulo}>{sesion?.usuario.nombre}</Text>
+              <Text style={styles.placeholderTexto}>{sesion?.usuario.correo}</Text>
+              <Text style={styles.placeholderTexto}>
+                Barrio: {sesion?.usuario.barrio}
+              </Text>
+
+              <Text style={styles.seccion}>Mis publicaciones</Text>
+
+              {misObjetos.length > 0 ? (
+                <Text style={styles.placeholderTexto}>
+                  Toca un objeto para ver su detalle y cambiar el estado.
+                </Text>
+              ) : null}
+            </View>
+          }
+          ListEmptyComponent={
+            <View style={styles.vacioPerfil}>
+              <Text style={styles.vacioPerfilTexto}>
+                Todavía no has publicado ningún objeto.
+              </Text>
+
+              <Pressable
+                onPress={() => setTab('publicar')}
+                accessibilityRole="button"
+                style={styles.botonPublicar}>
+                <Text style={styles.textoBotonPublicar}>Publicar un objeto</Text>
+              </Pressable>
+            </View>
+          }
+          renderItem={({item}) => (
+            <Pressable
+              onPress={() => abrirDetalle(item)}
+              accessibilityRole="button"
+              accessibilityLabel={`Ver detalle de ${item.nombre}, estado ${item.estado}`}
+              style={styles.filaPublicacion}>
+              {item.fotos && item.fotos.length > 0 ? (
+                <Image source={{uri: item.fotos[0]}} style={styles.fotoFila} />
+              ) : (
+                <View style={[styles.fotoFila, {backgroundColor: item.color}]} />
+              )}
+
+              <View style={styles.infoFila}>
+                <Text style={styles.nombreFila}>{item.nombre}</Text>
+
+                <Text
+                  style={[
+                    styles.etiqueta,
+                    item.estado === 'Prestado'
+                      ? styles.prestado
+                      : item.estado === 'Intercambiado'
+                      ? styles.intercambiado
+                      : styles.disponible,
+                  ]}>
+                  {item.estado}
+                </Text>
+              </View>
+
+              <Text style={styles.flecha}>›</Text>
+            </Pressable>
+          )}
+        />
+      );
+    }
+
+
+
+    return (
       <FlatList
+        key="lista-catalogo"
         data={filtrados}
         keyExtractor={item => item.id}
         numColumns={2}
         columnWrapperStyle={styles.fila}
         contentContainerStyle={styles.lista}
         refreshControl={
-          <RefreshControl
-            refreshing={refrescando}
-            onRefresh={() => cargarCatalogoHU07(sesion, true)}
-            colors={['#0F766E']}
-            tintColor="#0F766E"
-          />
+          <RefreshControl refreshing={cargando} onRefresh={cargarTodo} />
         }
         ListEmptyComponent={
           <Text style={styles.vacio}>
-            No encontramos objetos con esa búsqueda.
+            {cargando
+              ? 'Cargando objetos…'
+              : 'No encontramos objetos con esa búsqueda.'}
           </Text>
         }
-        renderItem={({item}) => {
-          const esDueno = item.duenoId === sesion?.usuario.id;
-          const estaPrestado = item.estado === 'prestado';
-
-          return (
-            <View style={styles.tarjeta}>
+        renderItem={({item}) => (
+          <Pressable
+            style={styles.tarjeta}
+            onPress={() => alTocarObjeto(item)}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.nombre}, ${item.tipo}, ${item.estado}`}>
+            {item.fotos && item.fotos.length > 0 ? (
+              <Image source={{uri: item.fotos[0]}} style={styles.imagen} />
+            ) : (
               <View style={[styles.imagen, {backgroundColor: item.color}]}>
                 <Text style={styles.letra}>{item.nombre.charAt(0)}</Text>
-                {estaPrestado && (
-                  <View style={styles.badgePrestado}>
-                    <Text style={styles.textoBadgePrestado}>Prestado</Text>
-                  </View>
-                )}
               </View>
+            )}
 
-              <View style={styles.cuerpo}>
-                <Text style={styles.nombre}>{item.nombre}</Text>
+            <View style={styles.cuerpo}>
+              <Text style={styles.nombre}>{item.nombre}</Text>
 
-                <Text style={styles.lugar}>{item.lugar}</Text>
+              <Text style={styles.lugar}>
+                {item.barrio}
+                {item.esMio ? ' · Tuyo' : ` · ${item.dueno.nombre}`}
+              </Text>
 
+              <View style={styles.filaEtiquetas}>
                 <Text
                   style={[
                     styles.etiqueta,
-                    item.tipo === 'Préstamo'
-                      ? styles.prestamo
-                      : styles.trueque,
+                    item.tipo === 'Préstamo' ? styles.prestamo : styles.trueque,
                   ]}>
                   {item.tipo}
                 </Text>
 
-                {esDueno && (
-                  <View style={styles.filaAcciones}>
-                    <TouchableOpacity
-                      style={styles.botonEditar}
-                      onPress={() => setObjetoEditando(item)}>
-                      <Text style={styles.textoEditar}>Editar</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      style={[
-                        styles.botonEliminar,
-                        estaPrestado && styles.botonEliminarBloqueado,
-                      ]}
-                      onPress={() => solicitarEliminarObjeto(item)}>
-                      <Text
-                        style={[
-                          styles.textoEliminar,
-                          estaPrestado && styles.textoEliminarBloqueado,
-                        ]}>
-                        Eliminar
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                {item.estado !== 'Disponible' ? (
+                  <Text
+                    style={[
+                      styles.etiqueta,
+                      item.estado === 'Prestado'
+                        ? styles.prestado
+                        : styles.intercambiado,
+                    ]}>
+                    {item.estado}
+                  </Text>
+                ) : null}
               </View>
             </View>
-          );
-        }}
+          </Pressable>
+        )}
       />
+    );
+  };
 
-      <EditarObjetoModal
-        visible={objetoEditando !== null}
-        objeto={objetoEditando}
-        onCerrar={() => setObjetoEditando(null)}
-        onGuardar={manejarGuardarEdicion}
-      />
+  return (
+    <View style={styles.pantalla}>
+      <StatusBar barStyle="dark-content" />
+
+      <View style={styles.encabezado}>
+        <View style={styles.filaSuperior}>
+          <Text style={styles.logo}>
+            Share<Text style={styles.logoAcento}>Hood</Text>
+          </Text>
+
+          <Pressable onPress={manejarCerrarSesion} hitSlop={10}>
+            <Text style={styles.salir}>Cerrar sesión</Text>
+          </Pressable>
+        </View>
+
+        {tab === 'catalogo' ? (
+          <>
+            <Text style={styles.saludo}>
+              Hola, {sesion?.usuario.nombre.split(' ')[0] || 'vecino'}
+            </Text>
+
+            <Text style={styles.titulo}>¿Qué necesitas hoy?</Text>
+
+            <TextInput
+              style={styles.buscador}
+              placeholder="Buscar taladro, carpa, libros…"
+              placeholderTextColor="#7A9B97"
+              value={busqueda}
+              onChangeText={setBusqueda}
+            />
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              {CATEGORIAS.map(c => (
+                <TouchableOpacity
+                  key={c}
+                  onPress={() => setCategoria(c)}
+                  style={[styles.chip, categoria === c && styles.chipActivo]}>
+                  <Text
+                    style={[
+                      styles.chipTexto,
+                      categoria === c && styles.chipTextoActivo,
+                    ]}>
+                    {c}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+
+            <Text style={styles.subtitulo}>
+              {filtrados.length} objeto{filtrados.length === 1 ? '' : 's'} cerca de ti
+            </Text>
+          </>
+        ) : null}
+      </View>
+
+      {renderContenido()}
 
       <View style={styles.barraTabs}>
-        {TABS.map((t, i) => (
-          <View key={t} style={styles.tab}>
-            <View style={[styles.icono, i === 0 && styles.iconoActivo]} />
+        {TABS.map(t => (
+          <TouchableOpacity
+            key={t.id}
+            style={styles.tab}
+            onPress={() => setTab(t.id)}
+            accessibilityRole="button"
+            accessibilityState={{selected: tab === t.id}}>
+            <View style={[styles.icono, tab === t.id && styles.iconoActivo]} />
 
-            <Text style={[styles.tabTexto, i === 0 && styles.tabTextoActivo]}>
-              {t}
+            <Text
+              style={[styles.tabTexto, tab === t.id && styles.tabTextoActivo]}>
+              {t.nombre}
             </Text>
-          </View>
+          </TouchableOpacity>
         ))}
       </View>
     </View>
   );
 }
+
+
+export default App;
 
 const styles = StyleSheet.create({
   centrado: {
@@ -474,30 +659,21 @@ const styles = StyleSheet.create({
     backgroundColor: '#F0FDFA',
   },
 
-  filaSaludo: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-
-  salir: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F766E',
-    marginTop: 12,
-  },
-
-  // ESTILOS ORIGINALES DEL CATÁLOGO
   pantalla: {
     flex: 1,
     backgroundColor: '#F0FDFA',
-    paddingTop:
-      Platform.OS === 'android' ? StatusBar.currentHeight : 50,
+    paddingTop: Platform.OS === 'android' ? StatusBar.currentHeight : 50,
   },
 
   encabezado: {
     paddingHorizontal: 18,
     paddingTop: 12,
+  },
+
+  filaSuperior: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
 
   logo: {
@@ -508,6 +684,12 @@ const styles = StyleSheet.create({
 
   logoAcento: {
     color: '#14B8A6',
+  },
+
+  salir: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F766E',
   },
 
   saludo: {
@@ -599,22 +781,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
 
-  badgePrestado: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    backgroundColor: 'rgba(19, 78, 74, 0.85)',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-
-  textoBadgePrestado: {
-    color: '#FFFFFF',
-    fontSize: 10.5,
-    fontWeight: '700',
-  },
-
   cuerpo: {
     padding: 10,
   },
@@ -652,46 +818,117 @@ const styles = StyleSheet.create({
     color: '#92400E',
   },
 
-  filaAcciones: {
+  disponible: {
+    backgroundColor: '#DCFCE7',
+    color: '#166534',
+    marginLeft: 6,
+  },
+
+  prestado: {
+    backgroundColor: '#FEF3C7',
+    color: '#92400E',
+    marginLeft: 6,
+  },
+
+  intercambiado: {
+    backgroundColor: '#E2E8F0',
+    color: '#334155',
+    marginLeft: 6,
+  },
+
+  filaEtiquetas: {
     flexDirection: 'row',
-    gap: 6,
-    marginTop: 10,
+    flexWrap: 'wrap',
   },
 
-  botonEditar: {
-    flex: 1,
-    backgroundColor: '#CCFBF1',
-    paddingVertical: 6,
-    borderRadius: 8,
+  seccion: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#134E4A',
+    marginTop: 18,
+    marginBottom: 6,
+  },
+
+  listaPerfil: {
+    paddingHorizontal: 22,
+    paddingTop: 16,
+    paddingBottom: 24,
+    flexGrow: 1,
+  },
+
+  vacioPerfil: {
+    marginTop: 18,
     alignItems: 'center',
   },
 
-  textoEditar: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: '#0F766E',
+  vacioPerfilTexto: {
+    fontSize: 14,
+    color: '#5B7A76',
+    textAlign: 'center',
+    marginBottom: 14,
   },
 
-  botonEliminar: {
-    flex: 1,
-    backgroundColor: '#FEE2E2',
-    paddingVertical: 6,
-    borderRadius: 8,
+  botonPublicar: {
+    height: 46,
+    paddingHorizontal: 20,
+    borderRadius: 11,
+    backgroundColor: '#0F776F',
     alignItems: 'center',
+    justifyContent: 'center',
   },
 
-  botonEliminarBloqueado: {
-    backgroundColor: '#E5E7EB',
-  },
-
-  textoEliminar: {
-    fontSize: 11.5,
+  textoBotonPublicar: {
+    color: '#FFFFFF',
+    fontSize: 14.5,
     fontWeight: '700',
-    color: '#B91C1C',
   },
 
-  textoEliminarBloqueado: {
-    color: '#6B7280',
+  filaPublicacion: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#DCEFEC',
+    padding: 8,
+    marginBottom: 10,
+  },
+
+  fotoFila: {
+    width: 56,
+    height: 56,
+    borderRadius: 9,
+    backgroundColor: '#DCEFEC',
+  },
+
+  infoFila: {
+    flex: 1,
+    marginLeft: 10,
+  },
+
+  nombreFila: {
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: '#134E4A',
+  },
+
+  flecha: {
+    fontSize: 22,
+    color: '#9DBBB7',
+    marginRight: 4,
+  },
+
+  placeholderTitulo: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#134E4A',
+    marginBottom: 6,
+  },
+
+  placeholderTexto: {
+    fontSize: 14,
+    color: '#5B7A76',
+    marginBottom: 4,
   },
 
   vacio: {
@@ -738,4 +975,3 @@ const styles = StyleSheet.create({
   },
 });
 
-export default App;

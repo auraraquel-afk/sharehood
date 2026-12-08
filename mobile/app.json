@@ -1,4 +1,27 @@
 {
-  "name": "ShareHood",
-  "displayName": "ShareHood"
+  "expo": {
+    "name": "ShareHood",
+    "slug": "sharehood",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "sharehood",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.sharehood.app",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "ShareHood usa la red local para conectarse al servidor de desarrollo y a la API del computador.",
+        "NSCameraUsageDescription": "ShareHood usa la cámara para tomar las fotos del objeto que vas a publicar.",
+        "NSPhotoLibraryUsageDescription": "ShareHood usa tus fotos para adjuntar imágenes del objeto que vas a publicar.",
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "android": {
+      "package": "com.sharehood.app",
+      "usesCleartextTraffic": true
+    }
+  }
 }

@@ -24,7 +24,7 @@ type LoginScreenProps = {
 const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // HU02 - Inicio de sesión (diseño según el mockup del Taller 1)
-const LoginScreen = ({onIrARegistro, onLoginExitoso}: LoginScreenProps) => {
+const LoginScreen = ({onIrARegistro,onLoginExitoso}: LoginScreenProps) => {
   const [correo, setCorreo] = useState('');
   const [password, setPassword] = useState('');
   const [cargando, setCargando] = useState(false);
@@ -103,13 +103,16 @@ const LoginScreen = ({onIrARegistro, onLoginExitoso}: LoginScreenProps) => {
           accessibilityLabel="Contraseña"
         />
 
-        <Pressable
-          onPress={() =>
-            Alert.alert('Próximamente', 'La recuperación de contraseña llegará en otra versión.')
-          }
-          style={styles.olvido}>
-          <Text style={styles.enlace}>¿Olvidaste tu contraseña?</Text>
-        </Pressable>
+<Pressable
+  onPress={() =>
+    Alert.alert(
+      'Próximamente',
+      'La recuperación de contraseña estará disponible en otra versión.',
+    )
+  }
+  style={styles.olvido}></Pressable>
+
+
 
         <Pressable
           accessibilityRole="button"
@@ -137,7 +140,8 @@ const LoginScreen = ({onIrARegistro, onLoginExitoso}: LoginScreenProps) => {
   );
 };
 
-// Mismos colores de RegistroScreen para que las pantallas se vean iguales
+// Styles 
+
 const styles = StyleSheet.create({
   pantalla: {
     flex: 1,
