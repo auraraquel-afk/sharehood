@@ -30,6 +30,7 @@ type Props = {
   onAceptar: (solicitud: Solicitud) => void;
   onRechazar: (solicitud: Solicitud) => void;
   onDevolver: (solicitud: Solicitud) => void;
+  onCalificar: (solicitud: Solicitud) => void;
   onIrAPublicar: () => void;
 };
 
@@ -39,9 +40,10 @@ type FilaProps = {
   onAceptar: (solicitud: Solicitud) => void;
   onRechazar: (solicitud: Solicitud) => void;
   onDevolver: (solicitud: Solicitud) => void;
+  onCalificar: (solicitud: Solicitud) => void;
 };
 
-function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProps) {
+function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver, onCalificar}: FilaProps) {
   const colores = COLORES_ESTADO[solicitud.estado] ?? COLORES_ESTADO.Pendiente;
 
   return (
@@ -81,6 +83,7 @@ function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProp
 ) : null}
 
       {recibida && solicitud.estado === 'Pendiente' ? (
+        
         <View style={styles.acciones}>
           <Pressable
   onPress={() => {
@@ -93,6 +96,7 @@ function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProp
       );
     }
   }}
+  
   accessibilityRole="button"
   style={styles.accion}>
             <Text style={styles.accionTexto}>Aceptar</Text>
@@ -116,9 +120,24 @@ function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProp
           </Pressable>
         </View>
       ) : null}
+
+{solicitud.estado === 'Devuelto' ? (
+  <View style={styles.acciones}>
+    <Pressable
+      onPress={() => onCalificar(solicitud)}
+      accessibilityRole="button"
+      style={styles.accion}>
+      <Text style={styles.accionTexto}>
+        Calificar usuario
+      </Text>
+    </Pressable>
+  </View>
+) : null}
+      
     </View>
   );
 }
+
 
 // HU12 - Historial de solicitudes enviadas y recibidas, con devolución
 export default function SolicitudesScreen({
@@ -128,6 +147,7 @@ export default function SolicitudesScreen({
   onAceptar,
   onRechazar,
   onDevolver,
+  onCalificar,
   onIrAPublicar,
 }: Props) {
   return (
@@ -196,6 +216,7 @@ export default function SolicitudesScreen({
             onAceptar={onAceptar}
             onRechazar={onRechazar}
             onDevolver={onDevolver}
+            onCalificar={onCalificar}
           />
         ))
       )}
@@ -216,6 +237,7 @@ export default function SolicitudesScreen({
             onAceptar={onAceptar}
             onRechazar={onRechazar}
             onDevolver={onDevolver}
+            onCalificar={onCalificar}
           />
         ))
       )}
