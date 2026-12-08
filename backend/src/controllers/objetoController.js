@@ -9,9 +9,14 @@ async function publicarObjeto(req, res) {
         nombre,
         descripcion,
         categoria,
-        tipo,
+        tipo: tipoRecibido,
         fotos,
     } = req.body;
+
+    // Acepta tanto los valores internos como las etiquetas mostradas en la app.
+    const tipo = typeof tipoRecibido === 'string'
+        ? tipoRecibido.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        : '';
 
     if (!nombre || !categoria || !tipo) {
         return res.status(400).json({
