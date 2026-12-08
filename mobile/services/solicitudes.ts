@@ -35,21 +35,24 @@ export function listarSolicitudes(
   token: string,
 ): Promise<Historial> {
   return pedir<Historial>(
-    '/solicitudes',
+    '/solicitudes/historial',
     {token},
   );
 }
-
 export function enviarSolicitud(
   token: string,
   objetoId: string,
+  tipo: 'prestamo' | 'trueque' = 'prestamo',
 ): Promise<{solicitud: Solicitud}> {
   return pedir<{solicitud: Solicitud}>(
     '/solicitudes',
     {
       token,
       method: 'POST',
-      body: JSON.stringify({objetoId}),
+      body: JSON.stringify({
+        objeto: objetoId,
+        tipo,
+      }),
     },
   );
 }
@@ -57,19 +60,21 @@ export function enviarSolicitud(
 export function responderSolicitud(
   token: string,
   id: string,
-  estado: Exclude<
-    EstadoSolicitud,
-    'Pendiente'
-  >,
+  estado: Exclude<EstadoSolicitud, 'Pendiente'>,
   fechaDevolucion?: string,
 ): Promise<{estado: string}> {
+
+  const accion =
+    estado === 'Aceptada'
+      ? 'aceptar'
+      : 'rechazar';
+
   return pedir<{estado: string}>(
-    `/solicitudes/${id}`,
+    `/solicitudes/${id}/${accion}`,
     {
       token,
-      method: 'PATCH',
+      method: 'PUT',
       body: JSON.stringify({
-        estado,
         fechaDevolucion,
       }),
     },
