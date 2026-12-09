@@ -1,4 +1,5 @@
-import {Image, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {useState} from 'react';
+import {ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 
 import type {Aviso} from '../services/notificaciones';
 import type {EstadoSolicitud, Solicitud} from '../services/solicitudes';
@@ -30,6 +31,7 @@ type Props = {
   onAceptar: (solicitud: Solicitud) => void;
   onRechazar: (solicitud: Solicitud) => void;
   onDevolver: (solicitud: Solicitud) => void;
+  onCalificar: (solicitud: Solicitud, estrellas: number, comentario: string) => Promise<void>;
   onIrAPublicar: () => void;
 };
 
@@ -39,9 +41,10 @@ type FilaProps = {
   onAceptar: (solicitud: Solicitud) => void;
   onRechazar: (solicitud: Solicitud) => void;
   onDevolver: (solicitud: Solicitud) => void;
+  onCalificar: (solicitud: Solicitud) => void;
 };
 
-function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProps) {
+function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver, onCalificar}: FilaProps) {
   const colores = COLORES_ESTADO[solicitud.estado] ?? COLORES_ESTADO.Pendiente;
 
   return (
@@ -101,6 +104,18 @@ function Fila({solicitud, recibida, onAceptar, onRechazar, onDevolver}: FilaProp
           </Pressable>
         </View>
       ) : null}
+
+      {!recibida && solicitud.estado === 'Devuelto' ? (
+        <View style={styles.acciones}>
+          {solicitud.calificada ? (
+            <Text style={styles.calificada}>Calificado ✓</Text>
+          ) : (
+            <Pressable onPress={() => onCalificar(solicitud)} accessibilityRole="button" style={styles.accion}>
+              <Text style={styles.accionTexto}>Calificar vecino</Text>
+            </Pressable>
+          )}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -113,9 +128,35 @@ export default function SolicitudesScreen({
   onAceptar,
   onRechazar,
   onDevolver,
+  onCalificar,
   onIrAPublicar,
 }: Props) {
+  const [solicitudCalificar, setSolicitudCalificar] = useState<Solicitud | null>(null);
+  const [estrellas, setEstrellas] = useState(5);
+  const [comentario, setComentario] = useState('');
+  const [guardando, setGuardando] = useState(false);
+
+  const abrirCalificacion = (solicitud: Solicitud) => {
+    setSolicitudCalificar(solicitud);
+    setEstrellas(5);
+    setComentario('');
+  };
+
+  const enviarCalificacion = async () => {
+    if (!solicitudCalificar || guardando) return;
+    setGuardando(true);
+    try {
+      await onCalificar(solicitudCalificar, estrellas, comentario.trim());
+      setSolicitudCalificar(null);
+    } catch {
+      // La pantalla principal muestra el mensaje de error.
+    } finally {
+      setGuardando(false);
+    }
+  };
+
   return (
+    <>
     <ScrollView contentContainerStyle={styles.contenido}>
       <Text style={styles.titulo}>Solicitudes</Text>
       <Text style={styles.subtitulo}>
@@ -181,6 +222,7 @@ export default function SolicitudesScreen({
             onAceptar={onAceptar}
             onRechazar={onRechazar}
             onDevolver={onDevolver}
+            onCalificar={abrirCalificacion}
           />
         ))
       )}
@@ -201,10 +243,46 @@ export default function SolicitudesScreen({
             onAceptar={onAceptar}
             onRechazar={onRechazar}
             onDevolver={onDevolver}
+            onCalificar={abrirCalificacion}
           />
         ))
       )}
     </ScrollView>
+    <Modal visible={Boolean(solicitudCalificar)} transparent animationType="fade" onRequestClose={() => setSolicitudCalificar(null)}>
+      <View style={styles.fondoModal}>
+        <View style={styles.modal}>
+          <Text style={styles.tituloModal}>Califica a {solicitudCalificar?.vecino}</Text>
+          <Text style={styles.detalleModal}>¿Cómo fue tu experiencia con este vecino?</Text>
+          <View style={styles.estrellas}>
+            {[1, 2, 3, 4, 5].map(valor => (
+              <Pressable key={valor} onPress={() => setEstrellas(valor)} accessibilityRole="button" accessibilityLabel={`${valor} estrellas`}>
+                <Text style={[styles.estrella, valor <= estrellas && styles.estrellaActiva]}>{valor <= estrellas ? '★' : '☆'}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput
+            value={comentario}
+            onChangeText={setComentario}
+            placeholder="Comentario (opcional)"
+            placeholderTextColor="#78918D"
+            maxLength={500}
+            multiline
+            textAlignVertical="top"
+            style={styles.campoComentario}
+          />
+          <Text style={styles.contador}>{comentario.length}/500</Text>
+          <View style={styles.botonesModal}>
+            <Pressable disabled={guardando} onPress={() => setSolicitudCalificar(null)} style={styles.botonSecundario}>
+              <Text style={styles.accionTexto}>Cancelar</Text>
+            </Pressable>
+            <Pressable disabled={guardando} onPress={enviarCalificacion} style={styles.botonEnviar}>
+              {guardando ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.botonEnviarTexto}>Enviar</Text>}
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+    </>
   );
 }
 
@@ -338,5 +416,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F776F',
   },
+  calificada: {fontSize: 11.5, fontWeight: '700', color: '#166534', marginTop: 8},
+  fondoModal: {flex: 1, backgroundColor: 'rgba(0,0,0,0.42)', justifyContent: 'center', padding: 22},
+  modal: {backgroundColor: '#FFFFFF', borderRadius: 18, padding: 20},
+  tituloModal: {fontSize: 19, fontWeight: '700', color: '#134E4A'},
+  detalleModal: {fontSize: 13, color: '#5B7A76', marginTop: 6},
+  estrellas: {flexDirection: 'row', justifyContent: 'center', marginVertical: 18, gap: 8},
+  estrella: {fontSize: 38, color: '#CBD5D1'},
+  estrellaActiva: {color: '#F59E0B'},
+  campoComentario: {minHeight: 92, borderWidth: 1, borderColor: '#CCE7E3', borderRadius: 10, padding: 11, color: '#134E4A'},
+  contador: {textAlign: 'right', color: '#78918D', fontSize: 11, marginTop: 4},
+  botonesModal: {flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 16},
+  botonSecundario: {paddingVertical: 10, paddingHorizontal: 14, borderRadius: 9, backgroundColor: '#F0FDFA'},
+  botonEnviar: {minWidth: 88, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 18, borderRadius: 9, backgroundColor: '#0F776F'},
+  botonEnviarTexto: {color: '#FFFFFF', fontWeight: '700'},
 });
 

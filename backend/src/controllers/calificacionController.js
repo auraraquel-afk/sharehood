@@ -14,9 +14,22 @@ async function crearCalificacion(req, res) {
         comentario,
     } = req.body;
 
-    const solicitud = await Solicitud.findById(
-        solicitudId
-    );
+    if (!solicitudId || !/^[a-f\d]{24}$/i.test(String(solicitudId))) {
+        return res.status(400).json({ok: false, mensaje: 'La solicitud no es válida.'});
+    }
+    const puntuacion = Number(estrellas);
+    if (!Number.isInteger(puntuacion) || puntuacion < 1 || puntuacion > 5) {
+        return res.status(400).json({ok: false, mensaje: 'Elige una calificación de 1 a 5 estrellas.'});
+    }
+    const textoComentario = typeof comentario === 'string' ? comentario.trim() : '';
+    if (textoComentario.length > 500) {
+        return res.status(400).json({ok: false, mensaje: 'El comentario no puede superar 500 caracteres.'});
+    }
+
+    const solicitud = await Solicitud.findById(solicitudId).populate({
+        path: 'objeto',
+        select: 'propietario',
+    });
 
     if (!solicitud) {
         return res.status(404).json({
@@ -31,6 +44,15 @@ async function crearCalificacion(req, res) {
             mensaje:
                 'Solo se puede calificar una transacción finalizada',
         });
+    }
+
+    // Solo quien pidió el objeto puede calificar al dueño de esa publicación.
+    if (String(solicitud.solicitante) !== String(req.usuarioId)) {
+        return res.status(403).json({ok: false, mensaje: 'Solo quien hizo la solicitud puede calificar al dueño.'});
+    }
+    const propietarioId = solicitud.objeto && solicitud.objeto.propietario;
+    if (!propietarioId || String(propietarioId) !== String(usuarioCalificado)) {
+        return res.status(400).json({ok: false, mensaje: 'La calificación debe corresponder al dueño del objeto.'});
     }
 
     const existe = await Calificacion.findOne({
@@ -50,8 +72,8 @@ async function crearCalificacion(req, res) {
             calificador: req.usuarioId,
             usuarioCalificado,
             solicitud: solicitudId,
-            estrellas,
-            comentario,
+            estrellas: puntuacion,
+            comentario: textoComentario,
         });
 
     const calificaciones =

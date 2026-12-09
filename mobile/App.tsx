@@ -36,6 +36,7 @@ import {
 import {
   Solicitud,
   enviarSolicitud,
+  calificarUsuario,
   listarSolicitudes,
   responderSolicitud,
 } from './services/solicitudes.ts';
@@ -413,6 +414,28 @@ function App(): React.JSX.Element {
     }
   };
 
+  const manejarCalificacion = async (
+    solicitud: Solicitud,
+    estrellas: number,
+    comentario: string,
+  ) => {
+    if (!token || !solicitud.usuarioCalificadoId) {
+      Alert.alert('No se pudo calificar', 'No encontramos al dueño de esta publicación.');
+      throw new Error('No se encontró al dueño de esta publicación.');
+    }
+    try {
+      await calificarUsuario(token, solicitud.id, solicitud.usuarioCalificadoId, estrellas, comentario);
+      await cargarTodo();
+      Alert.alert('Calificación enviada', `Gracias por calificar a ${solicitud.vecino}.`);
+    } catch (error) {
+      Alert.alert(
+        'No se pudo calificar',
+        error instanceof Error ? error.message : 'Inténtalo de nuevo.',
+      );
+      throw error;
+    }
+  };
+
   const aceptarSolicitud = (solicitud: Solicitud) => {
     if (solicitud.tipo === 'Trueque') {
       responder(solicitud, 'Aceptada', 'Intercambio aceptado.');
@@ -529,6 +552,7 @@ function App(): React.JSX.Element {
           onAceptar={aceptarSolicitud}
           onRechazar={rechazarSolicitud}
           onDevolver={marcarDevuelto}
+          onCalificar={manejarCalificacion}
           onIrAPublicar={() => setTab('publicar')}
         />
       );

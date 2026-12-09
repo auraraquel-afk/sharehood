@@ -1,5 +1,6 @@
 const Solicitud = require('../models/Solicitud');
 const Objeto = require('../models/Objeto');
+const Calificacion = require('../models/Calificacion');
 
 const ID_VALIDO = /^[a-f\d]{24}$/i;
 
@@ -167,7 +168,22 @@ async function historialSolicitudes(req, res) {
             : [],
     ]);
 
-    return res.json({ok: true, enviadas, recibidas});
+    const ids = [...enviadas, ...recibidas].map(s => s._id);
+    const calificadas = ids.length
+        ? await Calificacion.distinct('solicitud', {solicitud: {$in: ids}})
+        : [];
+    const calificadasSet = new Set(calificadas.map(String));
+    const incluirEstadoCalificacion = solicitudes => solicitudes.map(s => {
+        const datos = s.toObject();
+        datos.calificada = calificadasSet.has(String(s._id));
+        return datos;
+    });
+
+    return res.json({
+        ok: true,
+        enviadas: incluirEstadoCalificacion(enviadas),
+        recibidas: incluirEstadoCalificacion(recibidas),
+    });
 }
 
 // HU12 - Marcar como devuelto; el dueño confirma la devolución del préstamo.

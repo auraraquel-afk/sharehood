@@ -23,6 +23,8 @@ export type Solicitud = {
   vecino: string;
   publicacionId: string | null;
   fechaDevolucion: string | null;
+  usuarioCalificadoId: string;
+  calificada: boolean;
 };
 
 export type Historial = {
@@ -49,6 +51,7 @@ type SolicitudApi = {
   createdAt?: string;
   fechaEntrega?: string;
   fechaDevolucion?: string | null;
+  calificada?: boolean;
 };
 
 const COLORES_CATEGORIA: Record<string, string> = {
@@ -112,7 +115,23 @@ function convertirSolicitud(
       : nombreDe(raw.solicitante),
     publicacionId: objetoId || null,
     fechaDevolucion: raw.fechaDevolucion || null,
+    usuarioCalificadoId: idDe(propietario),
+    calificada: Boolean(raw.calificada),
   };
+}
+
+export async function calificarUsuario(
+  token: string,
+  solicitudId: string,
+  usuarioCalificado: string,
+  estrellas: number,
+  comentario: string,
+): Promise<void> {
+  await pedir('/calificaciones', {
+    token,
+    method: 'POST',
+    body: JSON.stringify({solicitudId, usuarioCalificado, estrellas, comentario}),
+  });
 }
 
 export async function listarSolicitudes(token: string): Promise<Historial> {
