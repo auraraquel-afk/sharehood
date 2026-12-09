@@ -99,7 +99,7 @@ export default function DetalleObjetoScreen({
             </Text>
             <Text style={styles.calificacion}>
               {objeto.dueno.promedioCalificacion
-                ? `${objeto.dueno.promedioCalificacion.toFixed(1)} de 5`
+                ? `${objeto.dueno.promedioCalificacion.toFixed(1)} de 5${objeto.dueno.totalCalificaciones ? ` · ${objeto.dueno.totalCalificaciones} ${objeto.dueno.totalCalificaciones === 1 ? 'calificación' : 'calificaciones'}` : ''}`
                 : 'Sin calificaciones todavía'}
             </Text>
           </View>

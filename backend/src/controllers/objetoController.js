@@ -124,7 +124,7 @@ async function cambiarEstadoObjeto(req, res) {
     objeto.disponible = estados[estado].disponible;
     objeto.prestado = estados[estado].prestado;
     await objeto.save();
-    await objeto.populate('propietario', 'nombre barrio foto promedioCalificacion');
+    await objeto.populate('propietario', 'nombre barrio foto promedioCalificacion totalCalificaciones');
 
     return res.json({ok: true, mensaje: 'Estado actualizado correctamente', objeto});
 }
@@ -173,7 +173,7 @@ async function misPublicaciones(req, res) {
 
     const objetos = await Objeto.find({
         propietario: req.usuarioId,
-    }).populate('propietario', 'nombre barrio foto promedioCalificacion');
+    }).populate('propietario', 'nombre barrio foto promedioCalificacion totalCalificaciones');
 
     return res.json({
         ok: true,
@@ -195,7 +195,7 @@ async function catalogoObjetos(req, res) {
         },
     }).populate(
         'propietario',
-        'barrio nombre'
+        'barrio nombre foto promedioCalificacion totalCalificaciones'
     );
 
     return res.json({
@@ -233,7 +233,7 @@ async function buscarObjetos(req, res) {
     const objetos = await Objeto.find(filtro)
         .populate(
             'propietario',
-            'nombre barrio'
+            'nombre barrio foto promedioCalificacion totalCalificaciones'
         );
 
     const resultados = objetos.filter((objeto) => {
@@ -269,7 +269,7 @@ async function detalleObjeto(req, res) {
         req.params.id
     ).populate(
         'propietario',
-        'nombre foto promedioCalificacion barrio'
+        'nombre foto promedioCalificacion totalCalificaciones barrio'
     );
 
     if (!objeto) {

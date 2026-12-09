@@ -39,6 +39,10 @@ const usuarioSchema = new mongoose.Schema(
                         type: Number,      
                         default: 0,
                         }, 
+                      totalCalificaciones: {
+                        type: Number,
+                        default: 0,
+                        },
                      },
  { timestamps: true }, // agrega createdAt y updatedAt
  );
@@ -52,6 +56,7 @@ const usuarioSchema = new mongoose.Schema(
         telefono: this.telefono, 
         foto: this.foto, 
         promedioCalificacion: this.promedioCalificacion, 
+        totalCalificaciones: this.totalCalificaciones,
     }; 
 }; 
-module.exports = mongoose.model('Usuario', usuarioSchema);                   
+module.exports = mongoose.model('Usuario', usuarioSchema);

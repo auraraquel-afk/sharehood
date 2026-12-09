@@ -93,6 +93,7 @@ async function crearCalificacion(req, res) {
         {
             promedioCalificacion:
                 Number(promedio.toFixed(1)),
+            totalCalificaciones: calificaciones.length,
         }
     );
 
@@ -104,6 +105,37 @@ async function crearCalificacion(req, res) {
     });
 }
 
+// GET /api/calificaciones/usuario/:id/resumen - promedio visible del perfil.
+async function resumenCalificaciones(req, res) {
+    if (!/^[a-f\d]{24}$/i.test(String(req.params.id || ''))) {
+        return res.status(400).json({ok: false, mensaje: 'El usuario no es válido.'});
+    }
+
+    const usuario = await Usuario.findById(req.params.id)
+        .select('nombre promedioCalificacion totalCalificaciones');
+    if (!usuario) {
+        return res.status(404).json({ok: false, mensaje: 'Usuario no encontrado.'});
+    }
+
+    const calificaciones = await Calificacion.find({usuarioCalificado: usuario._id})
+        .select('estrellas')
+        .lean();
+    const promedio = calificaciones.length
+        ? calificaciones.reduce((suma, item) => suma + item.estrellas, 0) / calificaciones.length
+        : 0;
+
+    return res.json({
+        ok: true,
+        usuario: {
+            id: usuario._id,
+            nombre: usuario.nombre,
+            promedioCalificacion: Number(promedio.toFixed(1)),
+            totalCalificaciones: calificaciones.length,
+        },
+    });
+}
+
 module.exports = {
     crearCalificacion,
+    resumenCalificaciones,
 };

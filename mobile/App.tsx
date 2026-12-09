@@ -41,6 +41,8 @@ import {
   responderSolicitud,
 } from './services/solicitudes.ts';
 import {Aviso, listarAvisos} from './services/notificaciones.ts';
+import {obtenerResumenCalificaciones} from './services/calificaciones.ts';
+import type {ResumenCalificaciones} from './services/calificaciones.ts';
 import {
   Sesion,
   cerrarSesion,
@@ -60,6 +62,11 @@ const TABS: {id: Tab; nombre: string}[] = [
   {id: 'solicitudes', nombre: 'Solicitudes'},
   {id: 'perfil', nombre: 'Perfil'},
 ];
+
+function dibujarEstrellas(promedio: number) {
+  const llenas = Math.max(0, Math.min(5, Math.round(promedio)));
+  return '★'.repeat(llenas) + '☆'.repeat(5 - llenas);
+}
 
 type Pantalla = 'cargando' | 'login' | 'registro' | 'recuperar' | 'catalogo';
 
@@ -83,6 +90,11 @@ function App(): React.JSX.Element {
   const [publicando, setPublicando] = useState(false);
   const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
   const [cargando, setCargando] = useState(false);
+  const [resumenCalificacion, setResumenCalificacion] = useState<ResumenCalificaciones>({
+    nombre: '',
+    promedioCalificacion: 0,
+    totalCalificaciones: 0,
+  });
 
   const token = sesion?.token || '';
   const miId = sesion?.usuario.id;
@@ -171,6 +183,23 @@ function App(): React.JSX.Element {
       cargarTodo();
     }
   }, [pantalla, cargarTodo]);
+
+  useEffect(() => {
+    if (tab !== 'perfil' || !miId) return;
+    let activo = true;
+    obtenerResumenCalificaciones(miId)
+      .then(resumen => {
+        if (activo) setResumenCalificacion(resumen);
+      })
+      .catch(() => {
+        if (activo) {
+          setResumenCalificacion({nombre: '', promedioCalificacion: 0, totalCalificaciones: 0});
+        }
+      });
+    return () => {
+      activo = false;
+    };
+  }, [tab, miId]);
 
     // HU08: busca en el backend cada vez que cambia un filtro.
   // Espera 400 ms después de la última tecla para no llamar a la API en cada letra.
@@ -575,6 +604,16 @@ function App(): React.JSX.Element {
               <Text style={styles.placeholderTexto}>
                 Barrio: {sesion?.usuario.barrio}
               </Text>
+              <Text style={styles.seccion}>Calificación de vecinos</Text>
+              {resumenCalificacion.totalCalificaciones > 0 ? (
+                <Text style={styles.calificacionPerfil}>
+                  {dibujarEstrellas(resumenCalificacion.promedioCalificacion)}{'  '}
+                  {resumenCalificacion.promedioCalificacion.toFixed(1)} de 5 · {resumenCalificacion.totalCalificaciones}{' '}
+                  {resumenCalificacion.totalCalificaciones === 1 ? 'calificación' : 'calificaciones'}
+                </Text>
+              ) : (
+                <Text style={styles.placeholderTexto}>Aún no tienes calificaciones.</Text>
+              )}
 
               <Text style={styles.seccion}>Mis publicaciones</Text>
 
@@ -693,6 +732,14 @@ function App(): React.JSX.Element {
                 {item.barrio}
                 {item.esMio ? ' · Tuyo' : ` · ${item.dueno.nombre}`}
               </Text>
+              {item.dueno.promedioCalificacion || item.dueno.totalCalificaciones ? (
+                <Text style={styles.calificacionTarjeta}>
+                  ★ {item.dueno.promedioCalificacion?.toFixed(1) || '0.0'}
+                  {item.dueno.totalCalificaciones
+                    ? ` · ${item.dueno.totalCalificaciones} ${item.dueno.totalCalificaciones === 1 ? 'calificación' : 'calificaciones'}`
+                    : ''}
+                </Text>
+              ) : null}
 
               <View style={styles.filaEtiquetas}>
                 <Text
@@ -1045,6 +1092,13 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
+  calificacionTarjeta: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#A16207',
+    marginTop: 5,
+  },
+
   etiqueta: {
     alignSelf: 'flex-start',
     fontSize: 11,
@@ -1177,6 +1231,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#5B7A76',
     marginBottom: 4,
+  },
+
+  calificacionPerfil: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#A16207',
+    marginBottom: 6,
   },
 
   vacio: {

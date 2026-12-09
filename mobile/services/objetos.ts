@@ -12,7 +12,7 @@ export type Objeto = {
   color: string;
   estado: EstadoObjeto;
   barrio: string;
-  dueno: {id: string; nombre: string; foto?: string; promedioCalificacion?: number};
+  dueno: {id: string; nombre: string; foto?: string; promedioCalificacion?: number; totalCalificaciones?: number};
   creadoEn: string;
   esMio?: boolean;
 };
@@ -93,7 +93,16 @@ type ObjetoApi = {
   disponible?: boolean;
   prestado?: boolean;
   createdAt?: string;
-  propietario?: {_id: string; nombre?: string; barrio?: string} | string;
+  propietario?: PropietarioApi | string;
+};
+
+type PropietarioApi = {
+  _id: string;
+  nombre?: string;
+  barrio?: string;
+  foto?: string;
+  promedioCalificacion?: number;
+  totalCalificaciones?: number;
 };
 
 const COLORES_CATEGORIA: Record<string, string> = {
@@ -106,7 +115,7 @@ const COLORES_CATEGORIA: Record<string, string> = {
 
 // Convierte el formato del backend al formato que usan las pantallas
 export function convertirObjeto(o: ObjetoApi): Objeto {
-  const propietario =
+  const propietario: PropietarioApi =
     typeof o.propietario === 'object' && o.propietario !== null
       ? o.propietario
       : {_id: String(o.propietario ?? ''), nombre: 'Vecino', barrio: ''};
@@ -130,7 +139,13 @@ export function convertirObjeto(o: ObjetoApi): Objeto {
           ? 'Intercambiado'
           : 'Disponible',
     barrio: propietario.barrio ?? '',
-    dueno: {id: propietario._id, nombre: propietario.nombre ?? 'Vecino'},
+    dueno: {
+      id: propietario._id,
+      nombre: propietario.nombre ?? 'Vecino',
+      foto: propietario.foto,
+      promedioCalificacion: propietario.promedioCalificacion,
+      totalCalificaciones: propietario.totalCalificaciones,
+    },
     creadoEn: o.createdAt ?? '',
   };
 }
